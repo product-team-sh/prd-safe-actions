@@ -164,6 +164,10 @@ figure img{width:100%;height:auto}
 .tbl-wrap td img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-md)}
 figure img{width:100%;height:auto}
 </style>
+<style>
+.tbl-wrap td img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-md)}
+figure img{width:100%;height:auto}
+</style>
 </head>
 <body>
 <div class="progress-rail"></div>
@@ -186,7 +190,7 @@ figure img{width:100%;height:auto}
 <a class="toc-l3" href="#6-8-email-accounts-rows-17-20">6.8 Email accounts (rows 17-20)</a>
 <a class="toc-l3" href="#6-9-lead-finder-and-email-verifier-rows-21-25">6.9 Lead Finder and Email Verifier (rows 21-25)</a>
 <a class="toc-l3" href="#6-10-settings-rows-26-32">6.10 Settings (rows 26-32)</a>
-<a class="toc-l3" href="#6-11-admin-settings-profile-and-billing-rows-33-36">6.11 Admin settings, profile and billing (rows 33-36)</a>
+<a class="toc-l3" href="#6-11-admin-settings-and-profile-rows-33-35">6.11 Admin settings and profile (rows 33-35)</a>
 <a class="toc-l2" href="#7-reconciliation-with-existing-behaviour"><span class="toc-num">7</span>Reconciliation with existing behaviour</a>
 <a class="toc-l2" href="#8-cross-cutting-release-blockers"><span class="toc-num">8</span>Cross-cutting (release blockers)</a>
 <a class="toc-l2" href="#9-implementation-notes"><span class="toc-num">9</span>Implementation notes</a>
@@ -226,7 +230,7 @@ figure img{width:100%;height:auto}
 <td>30-day restore: large backend change, prevalence not measured</td>
 </tr>
 <tr>
-<td>Identity re-check, credit totals, plan-change picker</td>
+<td>Identity re-check, credit totals</td>
 <td>Second-admin approval: too slow</td>
 </tr>
 </tbody>
@@ -237,8 +241,8 @@ figure img{width:100%;height:auto}
 
 <ol>
 <li>Every bulk table says how much is selected relative to everything; risky actions are labelled and set apart.</li>
-<li>Every risky action, from one item to 25,000, opens a dialog that says what happens and what is lost. On Sequence &gt; Prospects the dialog is short: the action's icon and name, the consequence, who is skipped, and "This can't be undone" only when that is true.</li>
-<li>Changes that lose nothing outside Saleshandy can be undone for 10 seconds. Security switches need the password, spends show the total, plan cuts let the user pick what goes.</li>
+<li>Every risky action, from one item to 25,000, opens one short dialog (§8): the pressed control's icon and the action's name, one or two sentences on what happens, and "Can't be undone" beside the buttons only when that is true.</li>
+<li>Changes that lose nothing outside Saleshandy can be undone for 10 seconds. Security switches need the password; spends show the total.</li>
 </ol>
 <p><strong>Invariant:</strong> nothing that deletes, removes, stops sending, spends or weakens security fires on a single click.</p>
 </section>
@@ -270,11 +274,7 @@ figure img{width:100%;height:auto}
 </tr>
 <tr>
 <td>US5</td>
-<td>Before spending credits, I see the total, my balance and what is left.</td>
-</tr>
-<tr>
-<td>US6</td>
-<td>When reducing slots or downgrading, I pick which mailboxes or users go and see what stops on the date.</td>
+<td>Before spending credits, I see what each part costs and the total.</td>
 </tr>
 </tbody>
 </table></div>
@@ -282,8 +282,11 @@ figure img{width:100%;height:auto}
 <section id="5-decisions" class="sec"><div class="sec-head"><span class="sec-num">5</span><h2>Decisions</h2></div>
 
 <p><strong>D1 – The impact dialog appears on every risky action, including a single item.</strong> It never lists the names of the selected items, since the selection stays visible behind it, and never counts what is due in a time window (next hour, today, next 24 hours). <strong>Consequence to accept:</strong> one extra step on frequent clean-up work.</p>
-<p><strong>D2 – Typing to confirm stays only where production asks for it today</strong> (typed "delete" on sequence, subsequence, step and variant delete). The Sequence &gt; Prospects dialogs never ask to type. Whether other new red dialogs ask to type is Q5. <strong>Consequence to accept:</strong> on Sequence &gt; Prospects, one click on the red button inside the dialog removes or unsubscribes.</p>
+<p><strong>D2 – Typing to confirm stays only where production asks for it today</strong> (typed "delete" on sequence, subsequence, step and variant delete). No other dialog asks to type. <strong>Consequence to accept:</strong> everywhere else, one click on the red button inside the dialog removes, deletes or unsubscribes.</p>
 <p><strong>D3 – Undo lasts 10 seconds; there is no restore after that.</strong> No undo on spends, security switches, plan changes, account deletion, or disconnecting integrations and mailboxes (their side effects outside Saleshandy happen at once). No undo on Remove from sequence: their progress in the sequence is deleted. No undo on Unsubscribe: a prospect is shared across sequences, so the system can't tell a user's resubscribe from the recipient's own unsubscribe, a compliance risk. No undo on Mark as finished: undoing would send the remaining steps. All three dialogs say so and give the way back: add them to the sequence again (engineering review, 19 Nov 2026). <strong>Consequence to accept:</strong> a mistake noticed later stays unrecoverable; on Sequence &gt; Prospects the dialog is the only guard for Remove, Unsubscribe and Mark as finished.</p>
+<p><strong>D4 – Colour follows what is lost, not the verb.</strong> Red only when data is lost and can't be undone (unsubscribe, remove with progress, permanent deletes). A delete that has the 10-second undo (CRM prospects, Unified Inbox) is blue. <strong>Consequence to accept:</strong> a blue Delete can sit near a red Unsubscribe. If the undo is cut from a surface, its delete turns red and gains "Can't be undone".</p>
+<p><strong>D5 – Spend dialogs open with focus on the primary button.</strong> Enter spends. <strong>Consequence to accept:</strong> a user who opens Reveal and presses Enter spends the total on screen with no further step; the dialog itself is the check.</p>
+<p><strong>D6 – When an action can't run, the page says so before the click.</strong> Delete Schedule is disabled while sequences use the schedule, with the reason beside it and the names in its tooltip; no dialog opens. <strong>Consequence to accept:</strong> the page must know usage when it renders; where it can't, a dialog with only Close says the same thing.</p>
 </section>
 <section id="6-surfaces" class="sec"><div class="sec-head"><span class="sec-num">6</span><h2>Surfaces</h2></div>
 
@@ -295,7 +298,7 @@ figure img{width:100%;height:auto}
 <figure><figcaption>Proposed: icon bar and banner</figcaption><a class="zoom" href="screens/02-seqp-bar.png" aria-label="View larger: Proposed: icon bar and banner"><img src="screens/02-seqp-bar.png" style="max-width:885px" alt="Proposed: icon bar and banner" loading="lazy"></a></figure>
 <figure><figcaption>Proposed: remove dialog, whole sequence selected</figcaption><a class="zoom" href="screens/04-seqp-remove.png" aria-label="View larger: Proposed: remove dialog, whole sequence selected"><img src="screens/04-seqp-remove.png" style="max-width:885px" alt="Proposed: remove dialog, whole sequence selected" loading="lazy"></a></figure>
 <figure><figcaption>Proposed: unsubscribe dialog, can't be undone</figcaption><a class="zoom" href="screens/03-seqp-unsub.png" aria-label="View larger: Proposed: unsubscribe dialog, can't be undone"><img src="screens/03-seqp-unsub.png" style="max-width:885px" alt="Proposed: unsubscribe dialog, can't be undone" loading="lazy"></a></figure>
-<p><strong>Dialogs.</strong> Title = the action's name with its bar icon; no count, no breakdown, no routine undo line, no typing. Copy per action is in the <a href="https://github.com/product-team-sh/prd-safe-actions/blob/main/safe-actions-spec.md#sequence--prospects-dialogs">spec</a>.</p>
+<p><strong>Dialogs.</strong> Title = the action's name with its bar icon; no count, no breakdown, no typing, no line about prospects already in the target state. Copy per action is in the <a href="https://github.com/product-team-sh/prd-safe-actions/blob/main/safe-actions-spec.md#sequence--prospects-dialogs">spec</a>.</p>
 <div class="tbl-wrap"><table>
 <thead>
 <tr>
@@ -315,25 +318,25 @@ figure img{width:100%;height:auto}
 <tr>
 <td>SP-2</td>
 <td>Remove with all selected</td>
-<td>Title "Remove from sequence"; body ends "This leaves the sequence empty."; note "This can't be undone. To email them again, add them to the sequence again."; Cancel / Remove (red); no typed field</td>
+<td>Title "Remove from sequence"; body ends "This leaves the sequence empty.", then "To email them again, add them to the sequence again."; footer "Can't be undone"; Cancel / Remove (red); focus on Cancel; no typed field</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>SP-3</td>
 <td>Remove, Unsubscribe or Mark as finished, confirm</td>
-<td>Dialog said "This can't be undone." and the way back; toast has no Undo</td>
+<td>Dialog footer said "Can't be undone" and the body gave the way back; toast has no Undo. Mark as finished is blue, the other two red</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>SP-4</td>
-<td>Cancel, Esc or the X on any of these dialogs</td>
-<td>Nothing changes; selection kept</td>
+<td>Cancel, Esc or a click outside on any of these dialogs</td>
+<td>Nothing changes; selection kept; focus back on the bar icon</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>SP-5</td>
 <td>Selection includes prospects already in the target state (e.g. already unsubscribed)</td>
-<td>Dialog adds "Prospects who are already unsubscribed will be skipped."; line absent when nobody is skipped</td>
+<td>They are left as they are; the dialog does not mention them</td>
 <td>P1</td>
 </tr>
 <tr>
@@ -362,13 +365,13 @@ figure img{width:100%;height:auto}
 <tr>
 <td>SL-1</td>
 <td>Pause 12</td>
-<td>Rows: prospects who stop getting emails, subsequences; no list of sequence names (the selection stays visible behind the dialog); undo 10 s</td>
+<td>"Emails stop until you resume them."; checkbox "Pause their N subsequences too", unticked, shown only when some run; no list of sequence names (the selection stays visible behind the dialog); undo 10 s</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>SL-2</td>
 <td>Delete 3</td>
-<td>Rows: prospects in progress, subsequences deleted with them; no names list; "This can't be undone."; primary disabled until "delete" is typed; no undo</td>
+<td>One sentence: prospects who stop getting emails, and steps, stats and subsequences deleted; no names list; footer "Can't be undone"; primary disabled until "delete" is typed; no undo</td>
 <td>P0</td>
 </tr>
 <tr>
@@ -433,7 +436,7 @@ figure img{width:100%;height:auto}
 <tr>
 <td>IN-2</td>
 <td>Unsubscribe 25</td>
-<td>Counts unique prospects, not threads</td>
+<td>Counts unique prospects, not threads; red, footer "Can't be undone"; no undo</td>
 <td>P0</td>
 </tr>
 <tr>
@@ -461,7 +464,7 @@ figure img{width:100%;height:auto}
 <tr>
 <td>TK-1</td>
 <td>Skip 36</td>
-<td>Rows by task type and prospects who move on; undo 10 s</td>
+<td>Says prospects move on to their next step and how many finish their sequence instead; undo 10 s</td>
 <td>P0</td>
 </tr>
 <tr>
@@ -490,7 +493,7 @@ figure img{width:100%;height:auto}
 <tr>
 <td>CR-1</td>
 <td>Delete 4</td>
-<td>Rows: in active sequences, with replies, with notes; undo 10 s</td>
+<td>Title "Delete prospects"; "Their activity, replies and notes are deleted."; blue; focus on Delete; undo 10 s</td>
 <td>P0</td>
 </tr>
 <tr>
@@ -502,7 +505,13 @@ figure img{width:100%;height:auto}
 <tr>
 <td>CR-3</td>
 <td>AI run with 190 credits for 480 rows</td>
-<td>Shortfall shown; "Buy credits"; partial "Run on 190 rows"</td>
+<td>Footer "290 credits short"; primary "Buy credits"</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>CR-4</td>
+<td>Unsubscribe 4</td>
+<td>Red; footer "Can't be undone"; no undo</td>
 <td>P1</td>
 </tr>
 </tbody>
@@ -524,7 +533,7 @@ figure img{width:100%;height:auto}
 <tr>
 <td>CS-1</td>
 <td>Import with Update All Fields or Overwrite</td>
-<td>Dialog first: prospects that change, values cleared by blank cells, new prospects</td>
+<td>Dialog first: prospects that change, values cleared by blank cells, new prospects; red, footer "Can't be undone"; no typing</td>
 <td>P0</td>
 </tr>
 <tr>
@@ -553,13 +562,13 @@ figure img{width:100%;height:auto}
 <tr>
 <td>EA-1</td>
 <td>Delete 6</td>
-<td>Rows: active sequences that pause, sequences that keep sending; no list of account names; no undo</td>
+<td>Names the sequences that pause and counts those that keep sending; no list of account names; red, footer "Can't be undone"; no undo</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>EA-2</td>
 <td>Pause switch</td>
-<td>Dialog names the account; undo 10 s</td>
+<td>Body names the account; blue; undo 10 s</td>
 <td>P1</td>
 </tr>
 </tbody>
@@ -582,8 +591,20 @@ figure img{width:100%;height:auto}
 <tr>
 <td>LF-1</td>
 <td>Reveal emails and phones for 250</td>
-<td>One row per type with its credits, total last; under it one line with the balance and what is left after</td>
+<td>One row per type with its credits, "Total credits" last; no balance line; focus on "Reveal 250 leads"</td>
 <td>P0</td>
+</tr>
+<tr>
+<td>LF-3</td>
+<td>Reveal with too few credits</td>
+<td>No tag field; footer "N credits short"; primary "Buy credits"</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>LF-4</td>
+<td>Enter in the tag field</td>
+<td>Adds the tag; does not spend</td>
+<td>P1</td>
 </tr>
 <tr>
 <td>LF-2</td>
@@ -611,13 +632,13 @@ figure img{width:100%;height:auto}
 <tr>
 <td>SE-1</td>
 <td>Delete user</td>
-<td>Rows: sequences, prospects, email accounts they own; says where they go</td>
+<td>Says what they own (sequences, prospects, email accounts) and where it goes; no typing</td>
 <td>P0</td>
 </tr>
 <tr>
 <td>SE-2</td>
-<td>Delete a schedule in use</td>
-<td>Blocked inside the dialog with the sequences named</td>
+<td>Schedule in use</td>
+<td>Delete Schedule disabled with "In use by N sequences. Move them to another schedule first." beside it; names in its tooltip (up to 3, then "+N more"), shown on hover or keyboard focus; no dialog</td>
 <td>P1</td>
 </tr>
 <tr>
@@ -628,12 +649,10 @@ figure img{width:100%;height:auto}
 </tr>
 </tbody>
 </table></div>
-<h3 id="6-11-admin-settings-profile-and-billing-rows-33-36">6.11 Admin settings, profile and billing (rows 33-36)</h3>
+<h3 id="6-11-admin-settings-and-profile-rows-33-35">6.11 Admin settings and profile (rows 33-35)</h3>
 <figure><figcaption>Proposed: email codes off</figcaption><a class="zoom" href="screens/32-ab-mfa.png" aria-label="View larger: Proposed: email codes off"><img src="screens/32-ab-mfa.png" style="max-width:885px" alt="Proposed: email codes off" loading="lazy"></a></figure>
-<figure><figcaption>Today: slots</figcaption><a class="zoom" href="screens/33-ab-slots-today.png" aria-label="View larger: Today: slots"><img src="screens/33-ab-slots-today.png" style="max-width:885px" alt="Today: slots" loading="lazy"></a></figure>
-<figure><figcaption>Proposed: slots</figcaption><a class="zoom" href="screens/34-ab-slots.png" aria-label="View larger: Proposed: slots"><img src="screens/34-ab-slots.png" style="max-width:885px" alt="Proposed: slots" loading="lazy"></a></figure>
 <figure><figcaption>Proposed: delete account, Google user</figcaption><a class="zoom" href="screens/35-ab-delete.png" aria-label="View larger: Proposed: delete account, Google user"><img src="screens/35-ab-delete.png" style="max-width:885px" alt="Proposed: delete account, Google user" loading="lazy"></a></figure>
-<p><strong>Why.</strong> Security switches flip on one click; reducing slots is a dead end; Google users delete their account with no warning.</p>
+<p><strong>Why.</strong> Security switches flip on one click; Google users delete their account with no warning.</p>
 <div class="tbl-wrap"><table>
 <thead>
 <tr>
@@ -651,15 +670,9 @@ figure img{width:100%;height:auto}
 <td>P0</td>
 </tr>
 <tr>
-<td>AB-2</td>
-<td>Reduce 12 slots to 7 with 10 in use</td>
-<td>Exactly 3 mailboxes must be picked; bill before and after; dated at renewal</td>
-<td>P0</td>
-</tr>
-<tr>
 <td>AB-3</td>
 <td>Delete account, Google user</td>
-<td>Lists what is erased; disabled until Google confirms and "delete" is typed</td>
+<td>Says what is erased; disabled until Google confirms; no typing</td>
 <td>P0</td>
 </tr>
 </tbody>
@@ -699,10 +712,6 @@ figure img{width:100%;height:auto}
 <td>"Action Stats" modal after bulk pause / resume</td>
 <td>Dropped; failures become a toast with a count and reason</td>
 </tr>
-<tr>
-<td>Slot input floored at what is in use</td>
-<td>Replaced by the picker</td>
-</tr>
 </tbody>
 </table></div>
 </section>
@@ -730,19 +739,27 @@ figure img{width:100%;height:auto}
 </tr>
 <tr>
 <td>Action fails</td>
-<td>Dialog stays open with what happened and what to do</td>
+<td>Dialog stays open; one sentence, last in the body, says what happened and what to do</td>
 </tr>
 <tr>
-<td>Typed verb</td>
-<td>Where D2 keeps it; verb = first word of the red button; enabled only when it matches (trim, any case) and every other condition holds; Enter submits</td>
+<td>Shape</td>
+<td>One dialog for every risky action: 440px wide, no header bar, no close X; title = the action's name with the icon of the control pressed (red on red dialogs, none when that control has no icon); one or two sentences; on the footer's left, "Can't be undone" on red dialogs or "N credits short" on spends. Numbers as rows only on spends</td>
+</tr>
+<tr>
+<td>Typed word</td>
+<td>Only where D2 keeps it: "Type delete to confirm"; enabled only when it matches (trim, any case) and every other condition holds; Enter submits</td>
 </tr>
 <tr>
 <td>Colour</td>
-<td>Red when data is lost (delete, remove with history, unsubscribe); blue otherwise</td>
+<td>D4: red when data is lost and can't be undone; blue otherwise, including deletes with the 10-second undo</td>
 </tr>
 <tr>
 <td>Keyboard</td>
-<td>Esc and outside click cancel; focus on the typed field when there is one, else Cancel on red dialogs and the primary on blue</td>
+<td>Esc and outside click cancel; focus on open goes to the typed or password field when there is one, else Cancel on red dialogs, else the primary (spends included, D5); focus returns to the control that opened the dialog</td>
+</tr>
+<tr>
+<td>Blocked</td>
+<td>D6: the control is disabled with the reason beside it; a Close-only dialog only when the page can't know</td>
 </tr>
 <tr>
 <td>Undo</td>
@@ -776,11 +793,6 @@ figure img{width:100%;height:auto}
 <td>Identity re-check</td>
 <td>Security switches</td>
 <td>Reuse the delete-account password check; how SSO owners re-check</td>
-</tr>
-<tr>
-<td>Plan-change preview</td>
-<td>Slots and downgrade</td>
-<td>What happens to a removed member's sequences and mailboxes at renewal</td>
 </tr>
 </tbody>
 </table></div>
@@ -871,7 +883,7 @@ figure img{width:100%;height:auto}
 </tr>
 <tr>
 <td>3</td>
-<td>Steps, CSV import, Lead Finder, Email Verifier, Settings, Admin, Billing</td>
+<td>Steps, CSV import, Lead Finder, Email Verifier, Settings, Admin, profile</td>
 <td>Stage 2 healthy for 14 days</td>
 </tr>
 </tbody>
@@ -909,16 +921,12 @@ figure img{width:100%;height:auto}
 <td>Add a 30-day restore later?</td>
 <td>Revisit with 90 days of undo and ticket data</td>
 </tr>
-<tr>
-<td>Q5</td>
-<td>Do the short dialog and no-typing rules apply to the other 10 screens?</td>
-<td>Yes, for one consistent pattern; keep production's typed "delete"</td>
-</tr>
 </tbody>
 </table></div>
 </section>
 <section id="appendix" class="sec"><div class="sec-head"><h2>Appendix</h2></div>
 
+<p>Out of this PRD: removing slots, seats and downgrades, covered by the email account disconnect and delete work.</p>
 <p><a href="prototype/index.html">Prototype</a> · <a href="https://github.com/product-team-sh/prd-safe-actions/blob/main/safe-actions-spec.md">Spec</a> · <a href="https://github.com/product-team-sh/prd-safe-actions/blob/main/confirmation-audit.md">Audit</a> · <a href="prototype/01-directions.html">Directions explored</a> · Source: Basecamp card "Prospects gets deleted with just one click." (7 Oct 2026)</p></section>
 
   </main>
@@ -951,6 +959,109 @@ figure img{width:100%;height:auto}
     });
   }, {rootMargin: '-10% 0px -75% 0px'});
   targets.forEach(function(t){ io.observe(t); });
+})();
+</script>
+
+<style>
+figure a.zoom{display:block;cursor:zoom-in;border-radius:var(--radius-md)}
+figure a.zoom img{transition:border-color .15s ease-out,box-shadow .15s ease-out}
+figure a.zoom:hover img{border-color:#93C5FD;box-shadow:0 4px 16px rgba(17,24,39,.08)}
+figure a.zoom:focus-visible{outline:2px solid #1D4ED8;outline-offset:3px}
+.lb{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(17,24,39,.92);color:#F9FAFB;display:none;flex-direction:column;overscroll-behavior:contain}
+.lb[open]{display:flex}
+.lb::backdrop{background:transparent}
+.lb-bar{display:flex;align-items:center;gap:16px;padding:12px 16px 12px 24px;flex-shrink:0}
+.lb-cap{margin:0;flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:500;color:#F9FAFB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-count{font-size:13px;line-height:20px;color:#9CA3AF;font-variant-numeric:tabular-nums;flex-shrink:0}
+.lb-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.lb-sep{width:1px;height:20px;background:rgba(249,250,251,.16);margin:0 6px}
+.lb-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0;border-radius:var(--radius-md);background:transparent;color:#E5E7EB;cursor:pointer;text-decoration:none;font:500 12px/1 inherit}
+.lb-btn:hover{background:rgba(249,250,251,.12);color:#fff;text-decoration:none}
+.lb-btn:focus-visible{outline:2px solid #93C5FD;outline-offset:1px}
+.lb-btn:disabled{opacity:.35;cursor:default;background:transparent}
+.lb-btn svg{width:20px;height:20px}
+.lb-pct{min-width:48px;text-align:center;font-size:13px;color:#D1D5DB;font-variant-numeric:tabular-nums}
+.lb-stage{flex:1;min-height:0;overflow:auto;display:flex;padding:0 24px 24px}
+.lb-img{margin:auto;display:block;border-radius:var(--radius-md);box-shadow:0 12px 40px rgba(0,0,0,.45);background:#fff;cursor:zoom-in;user-select:none;-webkit-user-drag:none}
+.lb.fit .lb-img{max-width:100%;max-height:100%;object-fit:contain}
+.lb.zoomed .lb-img{max-width:none;max-height:none;cursor:grab}
+.lb.dragging .lb-img{cursor:grabbing}
+.lb-hint{font-size:12px;line-height:16px;color:#9CA3AF;text-align:center;padding:0 16px 12px;flex-shrink:0}
+@media (max-width:600px){.lb-bar{padding:8px 8px 8px 16px;gap:8px}.lb-count,.lb-hint,.lb-sep,.lb-pct{display:none}.lb-stage{padding:0 8px 8px}.lb-btn{width:40px;height:40px}}
+@media (prefers-reduced-motion:reduce){figure a.zoom img{transition:none}}
+</style>
+<dialog class="lb fit" aria-label="Screenshot viewer">
+  <div class="lb-bar">
+    <p class="lb-cap"></p>
+    <span class="lb-count"></span>
+    <div class="lb-actions">
+      <button class="lb-btn" data-act="prev" aria-label="Previous screenshot" title="Previous (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="lb-btn" data-act="next" aria-label="Next screenshot" title="Next (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      <span class="lb-sep" aria-hidden="true"></span>
+      <button class="lb-btn" data-act="out" aria-label="Zoom out" title="Zoom out (−)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg></button>
+      <span class="lb-pct" aria-live="polite">Fit</span>
+      <button class="lb-btn" data-act="in" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/></svg></button>
+      <span class="lb-sep" aria-hidden="true"></span>
+      <a class="lb-btn" data-act="open" target="_blank" rel="noopener" aria-label="Open image in a new tab" title="Open in a new tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+      <button class="lb-btn" data-act="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
+  <div class="lb-stage"><img class="lb-img" alt=""></div>
+  <p class="lb-hint">Click the image to zoom, drag to move around, ← → for the next screen, Esc to close</p>
+</dialog>
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('figure a.zoom'));
+  if (!links.length) return;
+  var lb = document.querySelector('.lb'), img = lb.querySelector('.lb-img'), stage = lb.querySelector('.lb-stage');
+  var cap = lb.querySelector('.lb-cap'), count = lb.querySelector('.lb-count'), pct = lb.querySelector('.lb-pct');
+  var open = lb.querySelector('[data-act="open"]'), prev = lb.querySelector('[data-act="prev"]'), next = lb.querySelector('[data-act="next"]');
+  var zOut = lb.querySelector('[data-act="out"]'), zIn = lb.querySelector('[data-act="in"]');
+  var STEPS = [0, 1, 1.5, 2, 3], step = 0, idx = 0, opener = null;
+  function setZoom(s, cx, cy) {
+    var r = stage.getBoundingClientRect(), ir = img.getBoundingClientRect();
+    var fx = cx == null ? 0.5 : (cx - ir.left) / ir.width, fy = cy == null ? 0.5 : (cy - ir.top) / ir.height;
+    step = Math.max(0, Math.min(STEPS.length - 1, s));
+    var z = STEPS[step];
+    lb.classList.toggle('fit', z === 0); lb.classList.toggle('zoomed', z !== 0);
+    img.style.width = z ? (img.naturalWidth * z) + 'px' : '';
+    pct.textContent = z ? Math.round(z * 100) + '%' : 'Fit';
+    zOut.disabled = step === 0; zIn.disabled = step === STEPS.length - 1;
+    if (z) { stage.scrollLeft = img.offsetWidth * fx - r.width / 2 + img.offsetLeft - stage.clientLeft; stage.scrollTop = img.offsetHeight * fy - r.height / 2 + img.offsetTop - stage.clientTop; }
+  }
+  function show(i) {
+    idx = (i + links.length) % links.length;
+    var a = links[idx], t = a.querySelector('img');
+    img.src = a.getAttribute('href'); img.alt = t.alt;
+    cap.textContent = t.alt; count.textContent = (idx + 1) + ' of ' + links.length;
+    open.href = a.getAttribute('href'); setZoom(0);
+  }
+  links.forEach(function (a, i) {
+    a.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault(); opener = a; show(i); lb.showModal(); document.documentElement.style.overflow = 'hidden';
+    });
+  });
+  lb.addEventListener('close', function () { document.documentElement.style.overflow = ''; img.removeAttribute('src'); if (opener) opener.focus(); });
+  lb.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (b) { var act = b.dataset.act;
+      if (act === 'close') lb.close(); else if (act === 'prev') show(idx - 1); else if (act === 'next') show(idx + 1);
+      else if (act === 'in') setZoom(step + 1); else if (act === 'out') setZoom(step - 1);
+      return; }
+    if (e.target === stage) lb.close();
+  });
+  var drag = null, moved = false;
+  img.addEventListener('pointerdown', function (e) { moved = false; if (STEPS[step] === 0) return; drag = { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop }; img.setPointerCapture(e.pointerId); lb.classList.add('dragging'); });
+  img.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; stage.scrollLeft = drag.l - dx; stage.scrollTop = drag.t - dy; });
+  img.addEventListener('pointerup', function (e) { var was = drag; drag = null; lb.classList.remove('dragging'); if (moved) return; setZoom(STEPS[step] === 0 ? 3 : 0, e.clientX, e.clientY); });
+  lb.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
+    else if (e.key === '+' || e.key === '=') setZoom(step + 1);
+    else if (e.key === '-') setZoom(step - 1);
+    else if (e.key === '0') setZoom(0);
+  });
 })();
 </script>
 

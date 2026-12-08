@@ -112,14 +112,13 @@
     title: 'Sequences',
     controls: [
       { key: 'sel', label: 'Selected', value: S.sel0, options: [['0', 'None'], ['3', '3'], ['12', '12'], ['all', 'All 30']], onChange: (v) => { S.sel0 = v; applySel0(v); render(); } },
-      { key: 'breakdown', label: 'Breakdown', value: S.breakdown, options: [['ok', 'Loads'], ['slow', 'Slow 2s'], ['fail', 'Fails']], onChange: (v) => { S.breakdown = v; } },
       { key: 'result', label: 'Action', value: S.result, options: [['ok', 'Succeeds'], ['fail', 'Fails']], onChange: (v) => { S.result = v; } },
       { key: 'view', label: 'View', value: S.view, options: [['today', 'Today'], ['proposed', 'Proposed']], onChange: (v) => { S.view = v; if (v === 'today' && S.all) { S.all = false; list().slice(0, CAP).forEach((s) => S.sel.add(s.id)); } render(); } },
     ],
     devNotes: {
-      intro: 'Spec row 5. The bulk bar acts on up to 100 sequences (constants.SELECTED_SEQUENCE_LIMIT). The breakdown counts (prospects in progress, subsequences) come from the backend before the dialog opens. Undo needs the bulk pause or resume to start only after 10 seconds and be cancellable until then; the bulk endpoints already return per-sequence success and failure counts.',
+      intro: 'Spec row 5. The bulk bar acts on up to 100 sequences (constants.SELECTED_SEQUENCE_LIMIT). Dialog counts (prospects in progress, subsequences) come from the selected rows, so no lookup is needed. Undo needs the bulk pause or resume to start only after 10 seconds and be cancellable until then; the bulk endpoints already return per-sequence success and failure counts.',
       rows: [
-        { n: 5, surface: 'Sequence list', action: 'Bulk Pause, bulk Resume, row switch', patterns: 'A B F H', breakdown: 'No names list: the selected rows stay visible behind the dialog. Pause: prospects in progress who stop getting emails, subsequences (keep sending, or pause too when the checkbox is on). Resume: prospects in progress who start getting emails again. Sequences the action does not apply to are named in a note, including any that cannot resume because their email account is disconnected.', undo: 'Yes, 10 seconds',
+        { n: 5, surface: 'Sequence list', action: 'Bulk Pause, bulk Resume, row switch', patterns: 'A B F H', breakdown: 'No names list: the selected rows stay visible behind the dialog. Pause sequences: "Emails stop until you resume them." and the checkbox "Pause their N subsequences too", unticked. Resume sequences: "Emails start again where they stopped." A sequence that cannot resume because its email account is disconnected is named in the same dialog and stays paused. No line about sequences already in the target status.', undo: 'Yes, 10 seconds',
           code: [
             { label: 'sequence-list-filter-bar.tsx L180-218 (icon-only Pause and Resume, red "Delete N Sequences")', url: FB + '#L180-L218' },
             { label: 'pause-resume-sequence-modal.tsx L38-67 ("Are you sure you want to pause the Sequence?", Yes / No)', url: MD + '#L38-L67' },
@@ -132,10 +131,10 @@
       ],
       notes: [
         'Selection banner (A): header checkbox selects the page (25); "Select all 30" selects every sequence matching the list, up to 100. Over 100: "First 100 of N sequences are selected. You can act on up to 100 at a time."',
-        'Bulk bar (B): Pause and Resume are labelled and blue on hover; "Delete" (no count) is the only red action, after a divider. In the proposed view it opens the impact dialog (F), with no undo: "This can\'t be undone." Today\'s typed "delete" stays inside F (product decision 23 Oct 2026), under the breakdown: the red primary stays disabled until it matches, and initial focus goes to the field. The Today view keeps its own typed modal unchanged.',
-        'Counts in titles are what the action changes: "Pause 22 sequences?" when 8 of the 30 selected are already paused. The note under the breakdown names the rest.',
-        'Resume never offers a sequence whose email account is disconnected: it is named in the note and stays paused, instead of failing afterwards in the "Action Stats" modal.',
-        'The row switch goes through the same dialog, naming the one sequence. One sequence needs no lookup if the list payload carries its in-progress and next-hour counts; otherwise it shows the same counting state.',
+        'Bulk bar (B): Pause and Resume are labelled and blue on hover; "Delete" (no count) is the only red action, after a divider. Dialogs follow direction R: the pressed icon, the action name as title, one or two plain sentences. Pause sequences: "Emails stop until you resume them." with today\'s checkbox "Pause their N subsequences too" (unticked, shown only when some are running). Resume sequences: "Emails start again where they stopped." Delete sequences: "818 prospects stop getting emails. Steps, stats and their 3 subsequences are deleted.", footer "Can\'t be undone", and today\'s typed "delete" stays (product decision 23 Oct 2026): the red button stays locked until it matches, focus starts in the field. The Today view keeps its own typed modal unchanged.',
+        'Titles are the action name with no count or sequence name. The counts live in the sentences, worked out from the selection, so there is no counting wait. Sequences already in the target status are left as they are, with no line saying so.',
+        'Resume never offers a sequence whose email account is disconnected: the dialog names it and says it stays paused until the account is reconnected, instead of failing afterwards in the "Action Stats" modal.',
+        'The row switch opens the same dialog for that one sequence ("Pause sequence", "Resume sequence"). A sequence that cannot resume says why instead.',
         'After confirm the switches flip at once and the toast offers Undo for 10 seconds; Undo puts every sequence (and any subsequence paused with it) back. The "Action Stats" modal is no longer needed; if some sequences still fail at commit, a toast names how many and why.',
       ],
     },
@@ -240,13 +239,13 @@
   const sum = (arr, k) => arr.reduce((a, s) => a + s[k], 0);
   const isEverything = (arr) => arr.length === list().length;
   const dlgCommon = (o) => Object.assign({ breakdown: S.breakdown, submit: S.result, breakdownDelay: window.SL_BD, submitDelay: window.SL_SD }, o);
-  /* Today's "Pause the subsequences as well" checkbox, kept; it now carries the count and updates the breakdown row */
-  function subExtra(count, row) {
+  /* Today's "Pause the subsequences as well" checkbox, kept (unticked, as production opens it); label per R S2 */
+  function subExtra(count, one) {
     let on = false;
     return {
       render(el) {
         el.innerHTML = window.SL_CHECKBOX('', false, 'sl-subcheck');
-        el.querySelector('.bs-checkbox-wrapper').insertAdjacentHTML('beforeend', `<span class="checkbox-label-text">Pause the ${count === 1 ? 'subsequence' : `${fmt(count)} subsequences`} as well</span>`);
+        el.querySelector('.bs-checkbox-wrapper').insertAdjacentHTML('beforeend', `<span class="checkbox-label-text">Pause ${one ? 'its' : 'their'} ${count === 1 ? 'subsequence' : `${fmt(count)} subsequences`} too</span>`);
         el.querySelector('input').addEventListener('change', (e) => {
           on = e.target.checked;
         });
@@ -271,43 +270,26 @@
     });
   }
 
+  const failMsg = (verb, one) => ({ title: '', body: `We couldn’t ${verb} ${one ? 'this sequence' : 'these sequences'}. Try again.` });
+
   function openPause(sel, single) {
     const arr = sel.filter((s) => s.progress === 'active');
     const N = arr.length;
-    const skipped = sel.length - N;
-    const subs = arr.reduce((a, s) => a + s.subs.filter((x) => x.progress === 'active').length, 0);
-    const all = !single && isEverything(sel) && skipped === 0;
-    const allActive = !single && N === list().filter((s) => s.progress === 'active').length && N > 1;
-    const subRow = { key: 'subs', label: 'Subsequences', value: subs, cls: 'sl-subrow' }; // the checkbox under it carries the choice
     const one = N === 1;
-    const o = dlgCommon({
-      title: one ? `Pause ${q(arr[0])}?` : all ? `Pause all ${nS(N)}?` : `Pause ${nS(N)}?`,
-      tone: 'primary', icon: NX.IMG('pause-circle.svg'),
-      rows: [
-        { key: 'active', label: 'Prospects in progress who stop getting emails', value: sum(arr, 'inProgress') },
-        subRow,
-      ],
-      sentence: (r) => (r.key === 'active' ? `${fmt(r.value)} ${plural(r.value, 'prospect is', 'prospects are')} in progress and ${r.value === 1 ? 'stops' : 'stop'} getting emails.` : `${fmt(r.value)} ${plural(r.value, 'subsequence keeps', 'subsequences keep')} sending.`),
-      note: skipped ? `${nS(skipped)} ${skipped === 1 ? 'is' : 'are'} already paused and ${skipped === 1 ? 'stays' : 'stay'} as ${skipped === 1 ? 'it is' : 'they are'}.` : null,
-      extra: subs ? subExtra(subs, subRow) : null,
-      consequence: `They stop sending until you resume them.${allActive ? ' Nothing sends from this account until then.' : ''} You can undo this for 10 seconds.`,
-      primaryLabel: one ? 'Pause sequence' : `Pause ${nS(N)}`,
-      failMessage: { title: `We couldn't pause ${one ? 'this sequence' : 'these sequences'} because ${one ? 'it was' : 'one of them was'} deleted by a teammate.`, body: 'Refresh the page and try again.' },
-      onConfirm: (withSubs) => commitStatus(arr, 'paused', withSubs, {
+    const subs = arr.reduce((a, s) => a + s.subs.filter((x) => x.progress === 'active').length, 0);
+    // the kit puts `extra` above the sentence; R S2 reads sentence first, then the choice, so the checkbox is placed after it here
+    const ex = subs ? subExtra(subs, one) : null;
+    const dlg = nxImpactDialog(dlgCommon({
+      title: one ? 'Pause sequence' : 'Pause sequences', icon: 'pause-circle', undoable: true, rows: [],
+      consequence: `Emails stop until you resume ${one ? 'it' : 'them'}.`,
+      primaryLabel: 'Pause',
+      failMessage: failMsg('pause', one),
+      onConfirm: () => commitStatus(arr, 'paused', ex ? ex.value() : false, {
         message: one ? `Paused ${q(arr[0])}` : `Paused ${nS(N)}`,
         undone: one ? `Undone. ${q(arr[0])} is active again` : `Undone. ${nS(N)} are active again`,
       }),
-    });
-    if (one) {
-      const s = arr[0];
-      // one sequence: no lookup; the breakdown becomes one sentence from the row's own counts
-      o.rows = [{ key: 'one', label: '', value: 1 }];
-      o.breakdown = 'ok'; o.breakdownDelay = 0;
-      o.sentence = `${fmt(s.inProgress)} ${plural(s.inProgress, 'prospect is', 'prospects are')} in progress. ${s.subs.length ? `Its ${s.subs.length === 1 ? 'subsequence keeps' : `${s.subs.length} subsequences keep`} sending unless you pause ${s.subs.length === 1 ? 'it' : 'them'} too.` : ''}`;
-      o.consequence = `It stops sending until you resume it. You can undo this for 10 seconds.`;
-      o.onConfirm = (withSubs) => commitStatus(arr, 'paused', withSubs, { message: `Paused ${q(s)}`, undone: `Undone. ${q(s)} is active again` });
-    }
-    const dlg = nxImpactDialog(o);
+    }));
+    if (ex) { const box = h('<div class="nx-extra"></div>'); ex.render(box); dlg.ctrl.body.querySelector('.nx-impact').appendChild(box); }
     return dlg;
   }
 
@@ -316,44 +298,26 @@
     const arr = paused.filter((s) => s.canResume);
     const blocked = paused.filter((s) => !s.canResume);
     const N = arr.length;
-    const skipped = sel.length - paused.length;
     const one = N === 1;
-    const all = !single && isEverything(sel) && skipped === 0 && !blocked.length;
-    const notes = [];
-    if (blocked.length) notes.push(`${blocked.length === 1 ? q(blocked[0]) : nS(blocked.length)} ${blocked.length === 1 ? 'stays' : 'stay'} paused until ${blocked.length === 1 ? 'its email account is' : 'their email accounts are'} reconnected.`);
-    if (skipped) notes.push(`${nS(skipped)} ${skipped === 1 ? 'is' : 'are'} already active and ${skipped === 1 ? 'stays' : 'stay'} as ${skipped === 1 ? 'it is' : 'they are'}.`);
-    const o = dlgCommon({
-      title: one ? `Resume ${q(arr[0])}?` : all ? `Resume all ${nS(N)}?` : `Resume ${nS(N)}?`,
-      tone: 'primary', icon: NX.IMG('play-circle.svg'),
-      rows: [
-        { key: 'inprog', label: 'Prospects in progress who start getting emails again', value: sum(arr, 'inProgress') },
-      ],
-      sentence: (r) => `${fmt(r.value)} ${plural(r.value, 'prospect is', 'prospects are')} in progress and ${r.value === 1 ? 'starts' : 'start'} getting emails again.`,
-      note: notes.join(' ') || null,
-      consequence: `They pick up where they stopped. You can undo this for 10 seconds.`,
-      primaryLabel: one ? 'Resume sequence' : `Resume ${nS(N)}`,
-      failMessage: { title: `We couldn't resume ${one ? 'this sequence' : 'these sequences'} because ${one ? 'it was' : 'one of them was'} deleted by a teammate.`, body: 'Refresh the page and try again.' },
+    // sequences whose email account is disconnected cannot resume; that is a fact the user needs, not a skipped line
+    const blockedNote = blocked.length ? `${blocked.length === 1 ? q(blocked[0]) : nS(blocked.length)} ${blocked.length === 1 ? 'stays' : 'stay'} paused until ${blocked.length === 1 ? 'its email account is' : 'their email accounts are'} reconnected.` : '';
+    return nxImpactDialog(dlgCommon({
+      title: one ? 'Resume sequence' : 'Resume sequences', icon: 'right-arrow', undoable: true, rows: [],
+      consequence: `Emails start again where ${one ? 'it' : 'they'} stopped.${blockedNote ? ' ' + blockedNote : ''}`,
+      primaryLabel: 'Resume',
+      failMessage: failMsg('resume', one),
       onConfirm: () => commitStatus(arr, 'active', false, {
         message: one ? `Resumed ${q(arr[0])}` : `Resumed ${nS(N)}`,
         undone: one ? `Undone. ${q(arr[0])} is paused again` : `Undone. ${nS(N)} are paused again`,
       }),
-    });
-    if (one) {
-      const s = arr[0];
-      o.rows = [{ key: 'one', label: '', value: 1 }];
-      o.breakdown = 'ok'; o.breakdownDelay = 0;
-      o.sentence = `${fmt(s.inProgress)} ${plural(s.inProgress, 'prospect is', 'prospects are')} still in progress.`;
-      o.consequence = 'It picks up where it stopped. You can undo this for 10 seconds.';
-    }
-    const dlg = nxImpactDialog(o);
-    return dlg;
+    }));
   }
 
   // the row switch: same dialog, one sequence named. A sequence that cannot resume explains itself instead.
   function openSingle(s) {
     if (s.progress === 'active') return openPause([s], true);
     if (!s.canResume) {
-      return nxDialog({ title: `${q(s)} can't resume yet`, tone: 'primary', icon: NX.IMG('info-circle-blue.svg'),
+      return nxDialog({ title: 'Can’t resume yet', tone: 'primary',
         body: '<div class="nx-impact nx-new"><p>The email account linked to this sequence is disconnected. Reconnect it in Email Accounts, then resume the sequence.</p></div>',
         primaryLabel: 'Go to Email Accounts', onPrimary: (c) => { c.close('done'); nxToast({ message: 'Not part of this prototype' }); } });
     }
@@ -364,31 +328,20 @@
     if (!today) {
       const N = sel.length; const one = N === 1;
       const subs = sel.reduce((a, x) => a + x.subs.length, 0);
-      const o = dlgCommon({
-        title: one ? `Delete the sequence ${q(sel[0])}?` : `Delete ${nS(N)}?`,
-        tone: 'danger',
-        rows: [
-          { key: 'active', label: 'Prospects in progress', value: sum(sel, 'inProgress') },
-          { key: 'subs', label: 'Subsequences deleted with them', value: subs },
-        ],
-        sentence: (r) => (r.key === 'active' ? `${fmt(r.value)} ${plural(r.value, 'prospect is', 'prospects are')} in progress.` : `${fmt(r.value)} ${plural(r.value, 'subsequence is', 'subsequences are')} deleted with them.`),
-        consequence: `${one ? 'Its' : 'Their'} steps, prospects' progress and stats are deleted. This can't be undone.`,
-        primaryLabel: one ? 'Delete sequence' : `Delete ${nS(N)}`, typeToConfirm: 'delete',
-        failMessage: { title: `We couldn't delete ${one ? 'this sequence' : 'these sequences'} because ${one ? 'it was' : 'one of them was'} already deleted by a teammate.`, body: 'Refresh the page and try again.' },
+      const prospects = sum(sel, 'inProgress');
+      const lead = prospects ? `${fmt(prospects)} ${plural(prospects, 'prospect stops', 'prospects stop')} getting emails. ` : '';
+      const what = subs ? `Steps, stats and ${one ? 'its' : 'their'} ${subs === 1 ? 'subsequence is' : `${fmt(subs)} subsequences are`} deleted.` : 'Steps and stats are deleted.';
+      return nxImpactDialog(dlgCommon({
+        title: one ? 'Delete sequence' : 'Delete sequences', icon: 'trash', tone: 'danger', rows: [],
+        consequence: lead + what,
+        primaryLabel: 'Delete', typeToConfirm: 'delete',
+        failMessage: failMsg('delete', one),
         onConfirm: () => {
           sel.forEach((x) => hidden.add(x.id));
           clearSel(); render();
           nxToast({ message: `${N} ${plural(N, 'sequence', 'sequences')} deleted.` });
         },
-      });
-      if (one) {
-        const x = sel[0];
-        o.rows = [{ key: 'one', label: '', value: 1 }];
-        o.breakdown = 'ok'; o.breakdownDelay = 0;
-        o.sentence = `${fmt(x.inProgress)} ${plural(x.inProgress, 'prospect is', 'prospects are')} in progress.${x.subs.length ? ` Its ${x.subs.length === 1 ? 'subsequence is' : `${fmt(x.subs.length)} subsequences are`} deleted with it.` : ''}`;
-      }
-      const dlg = nxImpactDialog(o);
-      return dlg;
+      }));
     }
     return window.SL_DELETE(sel.length, () => {
       sel.forEach((s) => hidden.add(s.id));

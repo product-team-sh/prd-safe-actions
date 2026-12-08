@@ -32,20 +32,18 @@
  *   submit: 'ok' | 'fail',
  *   failMessage: { title, body },     // what happened + why, and what to do
  *   extra: { render(el), value() },   // optional extra controls (e.g. pause duration), value passed to onConfirm
- *   icon,                             // title icon URL; default trash for danger, info circle for primary.
- *                                     // kit/img has unsubscribe-ban.svg and info-circle-red.svg for red actions that are not deletes
- *   typeToConfirm,                    // typed confirmation, built into nxDialog: ON for every tone 'danger' dialog (all patterns).
- *                                     // Word = first word of primaryLabel, lowercased, fixed at open. Label "Confirm by typing <b>word</b>".
- *                                     // string = other word; false = off. Primary enabled only when the word matches (trim, case-insensitive)
- *                                     // AND every other condition holds. Enter submits when valid; initial focus on the field; a failed action keeps it.
- *                                     // ctrl.confirm() (screenshot runners) types the word first. Blue dialogs never get it.
+ *   icon,                             // the glyph of the control the user pressed: font icon name ('trash', 'unavailable', 'pause-circle'), 20px.
+ *                                     // Grey, red on red dialogs. No pressed icon (spend, password, blocked) = omit. Legacy image URLs are mapped.
+ *   typeToConfirm: 'delete',           // typed confirmation ONLY when a word is passed (production's four deletes). Label "Type <b>delete</b> to confirm".
+ *                                     // Primary enabled only when the word matches (trim, case-insensitive). Enter submits when valid; focus on the field.
+ *   stake,                            // footer left: { text, kind: 'undo'|'short'|'count' } | string | false. Red dialogs get "Can’t be undone" unless stake: false.
+ *   initialFocus,                     // 'primary' | 'cancel' | 'field' | Element. Default: typed field, Cancel on red, primary on blue.
  *   breakdownDelay, submitDelay,      // ms overrides (screenshots)
  *   onConfirm(value), onCancel()
  * }) -> { el, close(), confirm(), type(value) }   type(value) fills the typed field (screenshots)
- *   undoable: { n, all }            // the action has the 10-second undo. Rule A (default): the dialog turns blue, no typing. Rule B: stays red,
- *                                     // typing only when all is true or n > 100. Rule is NX.rule() ('A' | 'B'), set from the demo bar or ?rule=B.
- *   Keyboard: Esc and overlay click = Cancel. Initial focus: Cancel for danger, primary for blue.
- *   Submitting: spinner, further clicks ignored. Failure keeps the dialog open with the error.
+ *   undoable: { n, all }            // the action has the 10-second undo: blue, no typing, no stake (Rule A is the only behaviour; NX.rule() returns 'A').
+ *   Keyboard: Esc and backdrop click = Cancel. There is no close X. Initial focus: typed field, else Cancel for red, primary for blue.
+ *   Submitting: spinner + label, width held, aria-disabled, focus stays on the primary, Cancel and fields disabled. Failure: error is the last line of the body.
  *
  * ─── Pattern H: 10-second undo toast ───────────────────────────────────────────────────
  * nxUndoToast({ message, undoneMessage, seconds: 10, onUndo(), onCommit() }) -> { el, undo(), commit(), pause(), resume() }
@@ -73,18 +71,18 @@
  * ─── Patterns K, L, M ──────────────────────────────────────────────────────────────────
  * nxReauthDialog({ title, sentence, rows, consequence, method: 'password' | 'google' | 'microsoft',
  *                  primaryLabel, tone, icon, submit: 'ok' | 'fail', failMessage, onConfirm() })
- *   Primary stays disabled until the password is typed or the provider confirms. Red tone uses the red info icon;
- *   pass icon: NX.IMG('trash-danger.svg') when the action deletes (delete account).
- * nxCostDialog({ title, items: [{ label, credits }], have, primaryLabel, partial: { label, onConfirm }, onBuy(),
- *                submit, failMessage, onConfirm() })        // not enough: shortfall row, primary becomes "Buy credits"
+ *   Primary stays disabled until the password is typed or the provider confirms. Focus lands on the password field.
+ * nxCostDialog({ title, items: [{ name, credits }], have, primaryLabel, partial: { label, onConfirm }, onBuy(),
+ *                submit, failMessage, onConfirm() })        // rows + Total credits, no balance. Not enough: stake "N credits short", primary becomes "Buy credits"
  * nxPlanChangeDialog({ title, kind: 'slots' | 'seats' | 'downgrade', inUse, after, items: [{ id, name, meta }],
  *                      noun: 'email account', stops: [{ label, value }], date, primaryLabel, tone, onConfirm(pickedIds) })
  *   slots/seats: primary enabled only when exactly inUse - after items are picked. stops values may be numbers or text.
  *
  * ─── Low level ─────────────────────────────────────────────────────────────────────────
- * nxDialog({ title, icon, tone, body (el|html), primaryLabel, primaryDisabled, secondary: { label, onClick },
- *            onPrimary(ctrl), onCancel() }) -> ctrl { el, body, close(), setBusy(bool), setError(html|null),
- *            setPrimary({label, disabled, tone}), primaryBtn, cancelBtn }
+ * nxDialog({ title, icon, tone, body (el|html), primaryLabel (omit = no primary), cancelLabel, stake, typeToConfirm, initialFocus,
+ *            primaryDisabled, secondary: { label, onClick }, onPrimary(ctrl), onCancel() })
+ *   -> ctrl { el, dialog, body, close(), setBusy(bool), setError(html|null), setStake(stake|false), setPrimary({label, disabled, tone}), primaryBtn, cancelBtn, type(v), confirm() }
+ * nxBlockedDialog({ title, sentence, items: [names], closeLabel }) -> only Close. NX.creditRows(items, totalLabel) -> { html, total }.
  * NX.fmt(n) -> '2,340'   NX.plural(n, 'prospect', 'prospects')   NX.esc(str)   NX.settle()  // stop entry animation replays
  * NX.param(name) -> URL query value
  */
@@ -101,17 +99,9 @@
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
   const icon = (name, cls = '') => `<i class="sh-${name}${cls ? ' ' + cls : ''}" aria-hidden="true"></i>`;
 
-  /* Rule for undoable bulk actions (open design choice): A = blue, no typing; B = red, typing only above a threshold. */
-  const RULE_KEY = 'nx-rule';
-  let ruleNow = (() => {
-    const q = param('rule');
-    if (q === 'A' || q === 'B') return q;
-    try { const v = localStorage.getItem(RULE_KEY); if (v === 'A' || v === 'B') return v; } catch (e) { /* storage blocked */ }
-    return 'A';
-  })();
-  const rule = () => ruleNow;
-  const setRule = (v) => { ruleNow = v === 'B' ? 'B' : 'A'; try { localStorage.setItem(RULE_KEY, ruleNow); } catch (e) { /* */ } };
-  const TYPE_THRESHOLD = 100;
+  /* Rule A is the only behaviour: undoable actions are blue, no typing. Kept so pages that call NX.rule() keep working. */
+  const rule = () => 'A';
+  const setRule = () => {};
 
   /* Input modality: Undo takes focus only when the confirm came from the keyboard. */
   let kbd = false;
@@ -120,6 +110,9 @@
 
   /* Where focus goes when the element that opened a dialog or toast is gone (menu item, re-rendered bar). */
   let menuAnchor = null; let menuAnchorAt = 0;
+  let lastInput = 'pointer';
+  document.addEventListener('keydown', () => { lastInput = 'key'; }, true);
+  document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
   function focusHome() {
     const m = document.querySelector('main.home-container') || document.querySelector('main');
     if (!m) return;
@@ -213,7 +206,6 @@
     demo.appendChild(h(`<a class="nx-demo-back" href="${o.indexHref}">${icon('chevron-left')}<span>Back to index</span></a>`));
     const ctlByKey = {};
     const controls = o.controls.slice();
-    if (o.rule) controls.push({ key: 'rule', label: 'Rule', value: rule(), options: [['A', 'A'], ['B', 'B']], onChange: (v) => setRule(v), title: 'A: undoable actions are blue, no typing. B: undoable actions stay red, typing only for all or over 100.' });
     controls.forEach((c) => {
       demo.appendChild(h('<span class="nx-demo-sep" aria-hidden="true"></span>'));
       if (c.toggle) {
@@ -292,94 +284,130 @@
     return `${d.intro ? `<p class="nx-dev-intro">${d.intro}</p>` : ''}${rows}${notes}`;
   }
 
-  /* ───────────────────────── dialog shell (production ConfirmationModalV3) ───────────────────────── */
+  /* ───────────────────────── dialog shell: direction R ───────────────────────── */
   let dialogSeq = 0;
   const openDialogs = [];
 
+  // title icon: a font icon name ('trash' or 'sh-trash') or an image URL (drawn as a mask so it takes the tone colour).
+  // Filled legacy images are mapped to the glyph of the control they stood for; info circles are dropped (no pressed control, no icon).
+  function iconHTML(src) {
+    if (!src) return '';
+    const legacy = { 'trash-danger.svg': 'sh-trash', 'unsubscribe-ban.svg': 'sh-unavailable', 'info-circle-red.svg': '', 'info-circle-blue.svg': '', 'info-circle.svg': '' };
+    const file = String(src).split('/').pop();
+    if (file in legacy) src = legacy[file];
+    if (!src) return '';
+    if (/[/.]/.test(src)) return `<span class="nx-dlg-ic nx-dlg-mask" aria-hidden="true" style="--nx-ic:url('${src}')"></span>`;
+    return `<i class="nx-dlg-ic ${src.startsWith('sh-') ? src : 'sh-' + src}" aria-hidden="true"></i>`;
+  }
+
+  /*
+   * nxDialog({ title, icon, tone: 'primary' | 'danger', body, primaryLabel (omit for no primary), cancelLabel,
+   *   stake: { text, kind: 'undo' | 'short' | 'count' } | string | false,   // footer left; danger gets "Can't be undone" unless false
+   *   typeToConfirm: 'delete',   // typed word; ONLY when a string is passed
+   *   initialFocus: 'primary' | 'cancel' | 'field' | Element,   // default: typed field, else Cancel for danger, else primary
+   *   primaryDisabled, secondary, onPrimary(ctrl), onCancel() })
+   */
   function nxDialog(o) {
-    o = Object.assign({ tone: 'primary', icon: null, wide: false, secondary: null, primaryDisabled: false }, o);
+    o = Object.assign({ tone: 'primary', icon: null, secondary: null, primaryDisabled: false }, o);
     const id = 'nx-dlg-' + (++dialogSeq);
-    // one red icon type: trash for deletes, the red info circle for every other red dialog (the ban glyph is not used red)
-    let iconSrc = o.icon || (o.tone === 'danger' ? IMG('trash-danger.svg') : IMG('info-circle-blue.svg'));
-    if (o.tone === 'danger' && /unsubscribe-ban\.svg$/.test(iconSrc)) iconSrc = IMG('info-circle-red.svg');
-    if (o.tone !== 'danger' && /(unsubscribe-ban|trash-danger|info-circle-red)\.svg$/.test(iconSrc)) iconSrc = IMG('info-circle-blue.svg');
     const root = h(`<div class="nx-modal-root">
-      <div class="fade modal-backdrop"></div>
-      <div role="dialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d" tabindex="-1" class="fade bs-modal-container confirmation-modal-v3 nx-dialog${o.wide ? ' nx-wide' : ''} modal">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content"><div class="modal-content-container">
-            <div class="bs-modal-header modal-header">
-              <div class="modal-title h4"><div class="confirmation-modal-v3--title d-flex align-items-center"><img src="${iconSrc}" alt=""><h2 id="${id}-t"></h2></div></div>
-              <button type="button" class="close" aria-label="Close">${icon('close')}</button>
-            </div>
-            <div class="bs-modal-body modal-body"><div class="confirmation-modal-v3--body" id="${id}-d"></div></div>
-            <div class="bs-modal-footer modal-footer"><div class="bs-modal-footer-action-buttons" style="display:flex;align-items:center"></div></div>
-          </div></div>
+      <div class="nx-scrim"></div>
+      <div class="nx-modal modal">
+        <div role="${o.tone === 'danger' ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d" tabindex="-1" class="nx-dialog${o.tone === 'danger' ? ' nx-red' : ''}">
+          <header class="nx-dlg-h">${iconHTML(o.icon)}<h2 id="${id}-t"></h2></header>
+          <div class="nx-dlg-b" id="${id}-d"></div>
+          <footer class="nx-dlg-f"><div class="nx-dlg-fl" id="${id}-s" hidden></div><div class="nx-dlg-btns"></div></footer>
         </div>
       </div></div>`);
-    const modal = root.querySelector('.modal');
-    const backdrop = root.querySelector('.modal-backdrop');
+    const modal = root.querySelector('.nx-modal');
+    const dlgEl = root.querySelector('.nx-dialog');
+    const scrim = root.querySelector('.nx-scrim');
     root.querySelector('h2').innerHTML = o.title;
-    const body = root.querySelector('.confirmation-modal-v3--body');
+    const body = root.querySelector('.nx-dlg-b');
     if (o.body) typeof o.body === 'string' ? (body.innerHTML = o.body) : body.appendChild(o.body);
-    const footer = root.querySelector('.modal-footer');
-    const btns = root.querySelector('.bs-modal-footer-action-buttons');
-    const cancelBtn = h('<button type="button" class="btn-ghost btn-ghost-outlined btn-ghost-md nx-cancel">Cancel</button>');
-    const primaryBtn = h(`<button type="button" class="shd-button"><span class="nx-plabel"></span></button>`);
+    const footer = root.querySelector('.nx-dlg-f');
+    const btns = root.querySelector('.nx-dlg-btns');
+    const stakeEl = root.querySelector('.nx-dlg-fl');
+    const cancelBtn = h(`<button type="button" class="shd-button shd-button--secondary nx-cancel"><span class="nx-plabel"></span></button>`);
+    cancelBtn.querySelector('span').textContent = o.cancelLabel || 'Cancel';
+    const primaryBtn = o.primaryLabel == null ? null : h(`<button type="button" class="shd-button"><span class="nx-plabel"></span></button>`);
     let secondaryBtn = null;
+    btns.append(cancelBtn);
     if (o.secondary) {
       secondaryBtn = h(`<button type="button" class="shd-button shd-button--secondary nx-new"><span>${o.secondary.label}</span></button>`);
       secondaryBtn.addEventListener('click', () => { if (!busy) o.secondary.onClick(ctrl); });
-      btns.append(cancelBtn, secondaryBtn, primaryBtn);
-    } else btns.append(cancelBtn, primaryBtn);
+      btns.append(secondaryBtn);
+    }
+    if (primaryBtn) btns.append(primaryBtn);
 
     let busy = false;
     let closed = false;
-    const errBox = h(`<div class="nx-error nx-new" role="alert" hidden><img src="${IMG('alert-triangle-red.svg')}" alt=""><div></div></div>`);
+    const errBox = h('<p class="nx-er nx-new" role="alert" hidden></p>');
 
-    // typed confirmation: every danger dialog, word = first word of the primary label, fixed at open
-    let word = null;
-    if (o.tone === 'danger' && o.typeToConfirm !== false) {
-      word = typeof o.typeToConfirm === 'string' ? o.typeToConfirm : String(o.primaryLabel || '').replace(/<[^>]*>/g, '').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9-]/g, '');
-      if (!word) word = null;
-    }
+    // typed confirmation: only when the caller passes the word (production's four deletes)
+    const word = typeof o.typeToConfirm === 'string' && o.typeToConfirm ? o.typeToConfirm.toLowerCase() : null;
     let typed = null;
     if (word) {
-      const tw = h(`<div class="nx-typed"><p class="nx-typed-label nx-new bs-mb-10">Confirm by typing <b class="nx-typed-word">${esc(word)}</b></p><span class="bs-input-affix-wrapper bs-input-affix-wrapper-md input-default"><input name="confirm" autocomplete="off" class="bs-input-md bs-input" aria-label="Confirm by typing ${esc(word)}"></span></div>`);
+      const tw = h(`<div class="nx-typed"><label class="nx-typed-label" for="${id}-w">Type <b class="nx-typed-word">${esc(word)}</b> to confirm</label><input id="${id}-w" name="confirm" class="nx-in" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`);
       typed = tw.querySelector('input');
-      tw.querySelector('.bs-input-affix-wrapper').addEventListener('mousedown', (e) => { if (e.target !== typed) { e.preventDefault(); typed.focus(); } });
       body.appendChild(tw);
     }
     const typedOk = () => !typed || typed.value.trim().toLowerCase() === word;
-    let baseDisabled = false;
-    const applyDisabled = () => { primaryBtn.disabled = baseDisabled || !typedOk(); };
+    let baseDisabled = !!o.primaryDisabled;
+    const applyDisabled = () => { if (primaryBtn) { primaryBtn.disabled = baseDisabled || !typedOk(); if (primaryBtn.disabled) primaryBtn.removeAttribute('aria-disabled'); } };
 
+    function setStake(s) {
+      if (s === false || s == null || s === '') { stakeEl.hidden = true; stakeEl.textContent = ''; primaryBtn && primaryBtn.removeAttribute('aria-describedby'); return; }
+      const v = typeof s === 'string' ? { text: s } : s;
+      const kind = v.kind || 'undo';
+      stakeEl.textContent = v.text;
+      stakeEl.className = 'nx-dlg-fl is-' + kind;
+      if (kind === 'count') stakeEl.setAttribute('aria-live', 'polite'); else stakeEl.removeAttribute('aria-live');
+      stakeEl.hidden = false;
+      primaryBtn && primaryBtn.setAttribute('aria-describedby', stakeEl.id);
+    }
+
+    let heldWidth = null;
+    let lockedEls = [];
     const ctrl = {
-      el: root, body, primaryBtn, cancelBtn, secondaryBtn, footer,
+      el: root, body, primaryBtn, cancelBtn, secondaryBtn, footer, dialog: dlgEl,
       get busy() { return busy; },
       setPrimary({ label, disabled, tone } = {}) {
+        if (!primaryBtn) return;
         if (label != null) primaryBtn.querySelector('.nx-plabel').innerHTML = label;
-        if (tone) { o.tone = tone; }
-        primaryBtn.className = 'shd-button ' + (o.tone === 'danger' ? 'shd-button--danger' : 'shd-button--primary') + (o.primaryNew ? ' nx-new' : '');
+        if (tone) { o.tone = tone; dlgEl.classList.toggle('nx-red', tone === 'danger'); dlgEl.setAttribute('role', tone === 'danger' ? 'alertdialog' : 'dialog'); }
+        primaryBtn.className = 'shd-button ' + (o.tone === 'danger' ? 'shd-button--danger' : 'shd-button--primary') + (o.primaryNew ? ' nx-new' : '') + (busy ? ' busy' : '');
         if (disabled != null) baseDisabled = !!disabled;
         applyDisabled();
       },
+      setStake,
       setBusy(on) {
-        busy = !!on;
-        primaryBtn.setAttribute('aria-busy', String(busy));
-        const ld = primaryBtn.querySelector('.shd-loader');
-        if (busy && !ld) primaryBtn.prepend(h('<div class="shd-loader" aria-hidden="true"><div></div><div></div><div></div><div></div></div>'));
-        if (!busy && ld) ld.remove();
-        if (busy && document.activeElement === cancelBtn) primaryBtn.focus({ preventScroll: true });
-        cancelBtn.disabled = busy;
-        if (secondaryBtn) secondaryBtn.disabled = busy;
-        root.querySelector('.close').disabled = busy;
+        on = !!on;
+        if (on === busy || !primaryBtn) { busy = on; return; }
+        busy = on;
+        if (on) {
+          heldWidth = primaryBtn.getBoundingClientRect().width;
+          primaryBtn.style.width = heldWidth + 'px';
+          primaryBtn.classList.add('busy');
+          primaryBtn.setAttribute('aria-busy', 'true'); primaryBtn.setAttribute('aria-disabled', 'true');
+          primaryBtn.prepend(h('<div class="shd-loader" aria-hidden="true"><div></div><div></div><div></div><div></div></div>'));
+          if (dlgEl.contains(document.activeElement)) primaryBtn.focus({ preventScroll: true });
+          lockedEls = [cancelBtn, secondaryBtn, ...body.querySelectorAll('input, select, textarea, button')].filter((x) => x && !x.disabled);
+          lockedEls.forEach((x) => { x.disabled = true; });
+        } else {
+          primaryBtn.style.width = '';
+          primaryBtn.classList.remove('busy');
+          primaryBtn.setAttribute('aria-busy', 'false'); primaryBtn.removeAttribute('aria-disabled');
+          const ld = primaryBtn.querySelector('.shd-loader'); if (ld) ld.remove();
+          lockedEls.forEach((x) => { x.disabled = false; }); lockedEls = [];
+          applyDisabled();
+        }
       },
       setError(html) {
         if (!html) { errBox.hidden = true; return; }
-        errBox.querySelector('div').innerHTML = html;
+        errBox.innerHTML = html;
         errBox.hidden = false;
-        if (!errBox.isConnected) body.appendChild(errBox);
+        body.appendChild(errBox); // always last in the body
         errBox.scrollIntoView({ block: 'nearest' });
       },
       close(reason) {
@@ -394,15 +422,16 @@
       },
       type(v) { if (typed) { typed.value = v; applyDisabled(); } },
       // programmatic confirm (screenshot states, tests): types the word first
-      confirm() { if (typed && !typedOk()) ctrl.type(word); primaryBtn.click(); },
+      confirm() { if (typed && !typedOk()) ctrl.type(word); primaryBtn && primaryBtn.click(); },
     };
     ctrl.setPrimary({ label: o.primaryLabel, disabled: o.primaryDisabled });
+    // stake: red = what cannot be undone (default words); the caller can pass its own or false
+    setStake(o.stake !== undefined ? o.stake : (o.tone === 'danger' && primaryBtn ? { text: 'Can’t be undone', kind: 'undo' } : null));
 
     const cancel = () => { if (!busy) ctrl.close('cancel'); };
     cancelBtn.addEventListener('click', cancel);
-    root.querySelector('.close').addEventListener('click', cancel);
-    modal.addEventListener('mousedown', (e) => { if (e.target === modal || e.target.classList.contains('modal-dialog')) cancel(); });
-    primaryBtn.addEventListener('click', () => {
+    modal.addEventListener('mousedown', (e) => { if (e.target === modal) cancel(); });
+    if (primaryBtn) primaryBtn.addEventListener('click', () => {
       if (busy || primaryBtn.disabled) return; // double-click latch
       o.onPrimary && o.onPrimary(ctrl);
     });
@@ -411,7 +440,7 @@
       if (openDialogs[openDialogs.length - 1] !== ctrl) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return; }
       if (e.key === 'Tab') {
-        const f = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]')].filter((x) => x.offsetParent !== null);
+        const f = [...dlgEl.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]')].filter((x) => x.offsetParent !== null);
         if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -423,40 +452,47 @@
       if (menuAnchor && menuAnchor.isConnected && Date.now() - menuAnchorAt < 3000) lastFocus = menuAnchor; // opened from a menu item
     }
     document.addEventListener('keydown', onKey, true);
+    // focus ring only for keyboard users (R): opened by pointer or script = no ring until a key is pressed
+    dlgEl.dataset.open = lastInput === 'key' ? 'keyboard' : 'pointer';
+    dlgEl.addEventListener('keydown', () => { dlgEl.dataset.open = 'keyboard'; });
     document.body.appendChild(root);
     openDialogs.push(ctrl);
     hideTip();
-    // entry animation once: production's fade + 50px slide, then settled
+    // entry: a 150ms fade of scrim and dialog, no slide, no blur
     void modal.offsetWidth;
-    backdrop.classList.add('show');
-    modal.classList.add('show');
+    root.classList.add('show');
     setTimeout(() => settle(root), 320);
     if (typed) {
       typed.addEventListener('input', applyDisabled);
-      typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy && !primaryBtn.disabled) primaryBtn.click(); } });
-      const sb = ctrl.setBusy;
-      ctrl.setBusy = (on) => { sb(on); typed.disabled = !!on; };
+      typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy && primaryBtn && !primaryBtn.disabled) primaryBtn.click(); } });
     }
-    // Cancel for danger (also keeps the phone keyboard from covering the button); the typed field is one Tab away
-    (o.tone === 'danger' ? cancelBtn : primaryBtn).focus({ preventScroll: true });
+    // focus on open: typed or password field; Cancel on red; the primary otherwise (Blocked has only Close)
+    let want = o.initialFocus;
+    if (!want) want = typed ? typed : (o.tone === 'danger' || !primaryBtn ? 'cancel' : 'primary');
+    const target = want === 'field' ? (typed || body.querySelector('input:not([disabled])')) : want === 'cancel' ? cancelBtn : want === 'primary' ? (primaryBtn && !primaryBtn.disabled ? primaryBtn : cancelBtn) : want;
+    (target || cancelBtn).focus({ preventScroll: true });
     return ctrl;
   }
 
   /* ───────────────────────── F: impact dialog ───────────────────────── */
+  // R's ledger: rows [{ label, value, sub, cls }]; value 0 hides the row; a row with total: true gets the 600 total look.
   function renderRows(rows, sentence) {
-    const vis = rows.filter((r) => (typeof r.value === 'string' ? r.value !== '' : Number(r.value) > 0)).slice(0, 4);
+    const vis = rows.filter((r) => (typeof r.value === 'string' ? r.value !== '' : Number(r.value) > 0)).slice(0, 5);
     if (!vis.length) return '';
     if (vis.length === 1 && sentence) return `<p class="nx-sentence">${typeof sentence === 'function' ? sentence(vis[0]) : sentence}</p>`;
-    return `<dl class="nx-rows">${vis.map((r) => `<div class="nx-row${r.sub ? ' nx-sub' : ''}${r.cls ? ' ' + r.cls : ''}"><dt>${r.label}</dt><dd>${typeof r.value === 'number' ? fmt(r.value) : r.value}</dd></div>`).join('')}</dl>`;
+    return `<dl class="nx-rows">${vis.map((r) => `<div class="nx-row${r.sub ? ' nx-sub' : ''}${r.total ? ' nx-total' : ''}${r.cls ? ' ' + r.cls : ''}"><dt>${r.label}</dt><dd>${typeof r.value === 'number' ? fmt(r.value) : r.value}</dd></div>`).join('')}</dl>`;
+  }
+  // Credit receipt: items [{ name | label, credits }] plus "Total credits". Returns { html, total }.
+  function creditRows(items, totalLabel) {
+    const total = items.reduce((s, i) => s + i.credits, 0);
+    const rows = items.map((i) => ({ label: i.name || i.label, value: fmt(i.credits) }));
+    rows.push({ label: totalLabel || 'Total credits', value: fmt(total), total: true });
+    return { html: renderRows(rows), total };
   }
 
   function nxImpactDialog(o) {
     o = Object.assign({ tone: 'danger', rows: [], breakdown: 'ok', submit: 'ok' }, o);
-    if (o.undoable) {
-      // the action has the 10-second undo: the open rule decides colour and typing
-      if (rule() === 'A') { o.tone = 'primary'; o.typeToConfirm = false; o.icon = null; }
-      else { o.tone = 'danger'; if (!(o.undoable.all || o.undoable.n > TYPE_THRESHOLD)) o.typeToConfirm = false; }
-    }
+    if (o.undoable) { o.tone = 'primary'; o.typeToConfirm = false; o.stake = false; } // the 10-second undo exists: blue, no typing, no "can't be undone"
     const wrap = h('<div class="nx-impact nx-new"></div>');
     const rowsBox = h('<div class="nx-breakdown" aria-live="polite"></div>');
     const n = Math.max(1, Math.min(4, o.rows.length));
@@ -469,8 +505,8 @@
     if (o.consequence) wrap.appendChild(h(`<p class="nx-consequence">${o.consequence}</p>`));
 
     const ctrl = nxDialog({
-      typeToConfirm: o.typeToConfirm,
-      title: o.title, tone: o.tone, body: wrap, primaryLabel: o.primaryLabel, icon: o.icon, wide: o.wide,
+      typeToConfirm: o.typeToConfirm, stake: o.stake, initialFocus: o.initialFocus, cancelLabel: o.cancelLabel,
+      title: o.title, tone: o.tone, body: wrap, primaryLabel: o.primaryLabel, icon: o.icon,
       onCancel: o.onCancel,
       onPrimary(c) {
         c.setError(null);
@@ -480,7 +516,7 @@
           if (o.submit === 'fail') {
             c.setBusy(false);
             const fm = o.failMessage || { title: 'That did not go through.', body: 'Something went wrong on our side. Try again in a minute.' };
-            c.setError(`<b>${fm.title}</b>${fm.body}`);
+            c.setError([fm.title, fm.body].filter(Boolean).join(' '));
             c.primaryBtn.focus();
             return;
           }
@@ -494,7 +530,7 @@
       setTimeout(() => {
         if (!ctrl.el.isConnected) return;
         if (o.breakdown === 'fail') {
-          rowsBox.innerHTML = `<p class="nx-loadfail"><img src="${IMG('info-circle-blue.svg')}" alt="">We couldn't load the details. You can still continue.</p>`;
+          rowsBox.innerHTML = `<p class="nx-loadfail">We couldn’t load the details. You can still continue.</p>`;
         } else {
           rowsBox.innerHTML = renderRows(o.rows, o.sentence);
           if (noteEl) noteEl.hidden = false;
@@ -502,6 +538,15 @@
       }, delay);
     }
     return { el: ctrl.el, close: () => ctrl.close('cancel'), confirm: () => ctrl.confirm(), type: (v) => ctrl.type(v), ctrl };
+  }
+
+  /* Blocked: nothing to confirm, only Close. For when the page could not say it before the click (R ?s=S8 fallback). */
+  function nxBlockedDialog(o) {
+    const body = h('<div class="nx-impact nx-new"></div>');
+    if (o.sentence) body.appendChild(h(`<p>${o.sentence}</p>`));
+    if (o.items && o.items.length) body.appendChild(h(`<ul class="nx-blocked-list">${o.items.map((x) => `<li>${x}</li>`).join('')}</ul>`));
+    const ctrl = nxDialog({ title: o.title, tone: 'primary', icon: o.icon, body, cancelLabel: o.closeLabel || 'Close', stake: false, onCancel: o.onCancel });
+    return { el: ctrl.el, close: () => ctrl.close('cancel'), ctrl };
   }
 
   /* ───────────────────────── H: undo toast ───────────────────────── */
@@ -771,7 +816,8 @@
       wrap.appendChild(field);
     }
     const ctrl = nxDialog({
-      title: o.title, tone: o.tone, typeToConfirm: o.typeToConfirm, body: wrap, primaryLabel: o.primaryLabel, primaryDisabled: true, icon: o.icon || (o.tone === 'danger' ? IMG('info-circle-red.svg') : null),
+      title: o.title, tone: o.tone, typeToConfirm: o.typeToConfirm, stake: o.stake, body: wrap, primaryLabel: o.primaryLabel, primaryDisabled: true, icon: o.icon,
+      initialFocus: o.method === 'password' ? field.querySelector('input') : undefined, // provider: focus moves to the provider button below
       onCancel: o.onCancel,
       onPrimary(c) {
         c.setError(null); c.setBusy(true);
@@ -785,7 +831,7 @@
               field.querySelector('input').focus();
             } else {
               if (ok) { ok = false; const pb = field.querySelector('.nx-provider-btn'); pb.classList.remove('nx-done'); pb.innerHTML = `${icon(o.method === 'google' ? 'google' : 'microsoft')}<span>Continue with ${o.method === 'google' ? 'Google' : 'Microsoft'}</span>`; c.setPrimary({ disabled: true }); }
-              c.setError(`<b>${o.method === 'google' ? 'Google' : 'Microsoft'} did not confirm it is you.</b>The sign-in window closed before it finished. Try again.`);
+              c.setError(`${o.method === 'google' ? 'Google' : 'Microsoft'} did not confirm it is you. Try again.`);
             }
             return;
           }
@@ -798,9 +844,9 @@
       const inp = field.querySelector('input');
       inp.addEventListener('input', () => { field.classList.remove('nx-invalid'); field.querySelector('.nx-field-err').hidden = true; ctrl.setPrimary({ disabled: !inp.value }); });
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value) ctrl.confirm(); });
-      setTimeout(() => inp.focus(), 0);
     } else {
       const pb = field.querySelector('.nx-provider-btn');
+      pb.focus({ preventScroll: true });
       pb.addEventListener('click', () => {
         if (ok) return; ok = true;
         pb.classList.add('nx-done'); pb.innerHTML = `${icon('check')}<span>Confirmed</span>`;
@@ -811,36 +857,28 @@
   }
 
   /* ───────────────────────── L: total cost before any spend ───────────────────────── */
+  // R's Spend: cost rows plus "Total credits" (a one-row sentence for a single cost). No balance line.
+  // Not enough credits: the footer stake says "N credits short" and the primary becomes "Buy credits".
   function nxCostDialog(o) {
     o = Object.assign({ items: [], have: 0, submit: 'ok' }, o);
     const uses = o.items.reduce((s, i) => s + i.credits, 0);
     const short = Math.max(0, uses - o.have);
     const cr = (n) => `${fmt(n)} ${plural(n, 'credit', 'credits')}`;
-    // an item is { name, credits }; older callers pass { label, credits }
-    const iname = (i) => i.name || i.label;
-    // what it costs reads like a receipt (total last); the balance is one line under it
-    const bal = short
-      ? `You have ${cr(o.have)}. <b class="nx-cost-short">${fmt(short)} short.</b>`
-      : `You have ${cr(o.have)}. <b>${fmt(o.have - uses)}</b> left after this.`;
     const html = o.items.length > 1
-      ? `<dl class="nx-rows nx-receipt">${o.items.map((i) => `<div class="nx-row"><dt>${iname(i)}</dt><dd>${fmt(i.credits)}</dd></div>`).join('')}<div class="nx-row nx-total"><dt>Total</dt><dd>${cr(uses)}</dd></div></dl><p class="nx-balance">${bal}</p>`
-      : (() => { // one cost: one sentence with cost, balance and what is left; an estimate only adds "about"
-        const about = o.estimate ? 'about ' : '';
-        return short
-          ? `<p class="nx-cost-one">This uses <b>${about}${cr(uses)}</b>. You have ${fmt(o.have)}, so you are <b class="nx-cost-short">${fmt(short)} short</b>.</p>`
-          : `<p class="nx-cost-one">This uses <b>${about}${cr(uses)}</b> of your ${fmt(o.have)}, leaving <b>${fmt(o.have - uses)}</b>.</p>`;
-      })();
+      ? creditRows(o.items, o.totalLabel).html
+      : `<p class="nx-cost-one">This uses <b>${o.estimate ? 'about ' : ''}${cr(uses)}</b>.</p>`;
     const body = h(`<div class="nx-impact nx-new nx-cost">${html}${o.consequence ? `<p class="nx-consequence">${o.consequence}</p>` : ''}</div>`);
     const run = (fn) => (c) => {
       c.setError(null); c.setBusy(true);
       setTimeout(() => {
         if (!c.el.isConnected) return;
-        if (o.submit === 'fail') { c.setBusy(false); const fm = o.failMessage || { title: 'No credits were used.', body: 'The request did not reach us. Try again.' }; c.setError(`<b>${fm.title}</b>${fm.body}`); return; }
+        if (o.submit === 'fail') { c.setBusy(false); const fm = o.failMessage || { title: 'No credits were used.', body: 'The request did not reach us. Try again.' }; c.setError([fm.title, fm.body].filter(Boolean).join(' ')); return; }
         c.close('done'); fn && fn();
       }, o.submitDelay != null ? o.submitDelay : 900);
     };
     const ctrl = nxDialog({
-      title: o.title, tone: 'primary', body, icon: o.icon,
+      title: o.title, tone: 'primary', body, icon: o.icon, initialFocus: 'primary',
+      stake: short ? { text: `${fmt(short)} ${plural(short, 'credit', 'credits')} short`, kind: 'short' } : false,
       primaryLabel: short ? 'Buy credits' : o.primaryLabel,
       secondary: short && o.partial ? { label: o.partial.label, onClick: run(o.partial.onConfirm) } : null,
       onCancel: o.onCancel,
@@ -883,13 +921,13 @@
     }
     if (o.consequence) body.appendChild(h(`<p class="nx-consequence">${o.consequence}</p>`));
     const ctrl = nxDialog({
-      title: o.title, tone: o.tone, typeToConfirm: o.typeToConfirm, body, primaryLabel: o.primaryLabel, icon: o.icon || (o.tone === 'danger' ? IMG('info-circle-red.svg') : null),
+      title: o.title, tone: o.tone, typeToConfirm: o.typeToConfirm, stake: o.stake !== undefined ? o.stake : false, body, primaryLabel: o.primaryLabel, icon: o.icon,
       primaryDisabled: need > 0, onCancel: o.onCancel,
       onPrimary(c) {
         c.setError(null); c.setBusy(true);
         setTimeout(() => {
           if (!c.el.isConnected) return;
-          if (o.submit === 'fail') { c.setBusy(false); const fm = o.failMessage || { title: 'Your plan did not change.', body: 'The billing service did not respond. Try again in a minute.' }; c.setError(`<b>${fm.title}</b>${fm.body}`); return; }
+          if (o.submit === 'fail') { c.setBusy(false); const fm = o.failMessage || { title: 'Your plan did not change.', body: 'The billing service did not respond. Try again in a minute.' }; c.setError([fm.title, fm.body].filter(Boolean).join(' ')); return; }
           c.close('done'); o.onConfirm && o.onConfirm([...picked]);
         }, o.submitDelay != null ? o.submitDelay : 900);
       },
@@ -906,6 +944,6 @@
     return { el: ctrl.el, close: () => ctrl.close('cancel'), confirm: () => ctrl.confirm(), ctrl };
   }
 
-  const NX = { fmt, plural, esc, param, h, icon, settle, closeMenu, IMG, renderRows, SIDE_ICONS, rule, setRule, bannerPlaceholder };
-  Object.assign(window, { NX, nxShell, nxDialog, nxImpactDialog, nxUndoToast, nxToast, nxSelectionBanner, nxBulkBar, nxStatusMenu, nxReauthDialog, nxCostDialog, nxPlanChangeDialog });
+  const NX = { fmt, plural, esc, param, h, icon, settle, closeMenu, IMG, renderRows, creditRows, SIDE_ICONS, rule, setRule, bannerPlaceholder };
+  Object.assign(window, { NX, nxShell, nxDialog, nxImpactDialog, nxUndoToast, nxToast, nxSelectionBanner, nxBulkBar, nxStatusMenu, nxReauthDialog, nxCostDialog, nxPlanChangeDialog, nxBlockedDialog });
 })();

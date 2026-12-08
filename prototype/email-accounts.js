@@ -104,20 +104,20 @@
       { key: 'reset', label: 'Data', value: '', options: [['reset', 'Reset']], onChange: () => { DATA = build(); gone.clear(); applySel(S.sel); render(); shell.setControl('reset', ''); } },
     ],
     devNotes: {
-      intro: 'Spec rows 17 to 20. Counts in every dialog come from the backend when it opens (one call, also for a single account). Delete and Disconnect have no undo because they act on Google, Microsoft or the SMTP server at once. Pause and Remove tags need the real change to start only after 10 seconds and be cancellable until then.',
+      intro: 'Spec rows 17 to 20. Counts in every dialog come from the backend when it opens (one call, also for a single account). Delete and Disconnect have no undo because they act on Google, Microsoft or the SMTP server at once; Delete is red (footer says "Can’t be undone", focus opens on Cancel), Disconnect is blue (the account can be reconnected). Pause and Remove tags are calm confirms: blue, focus on the primary, no footer line, and the real change starts only after 10 seconds and is cancellable until then (the toast carries the undo). No dialog types a word. Titles name the action only; the account is not named, the selected rows stay visible behind the dialog.',
       rows: [
         { n: 17, surface: 'Email accounts', action: 'Bulk Delete, bulk Disconnect (up to 25,000)', patterns: 'A B F',
-          breakdown: 'No names list: the selected rows stay visible behind the dialog. Sequences that pause because no other sender is left; sequences that keep sending from other accounts; accounts whose warm-up stops (Delete only). Sequences that pause are named in a note. The title counts what changes: Disconnect skips accounts that are already paused or disconnected and says so. Delete of everything says "all" and adds "No email accounts will be left to send from."',
+          breakdown: 'Title: "Delete email accounts" or "Disconnect email accounts" (no count). Body is one plain paragraph, no ledger: the sequences that pause because no other sender is left (named), the sequences that keep sending from other accounts, and for Delete the accounts whose warm-up stops. Delete adds "Paused sequences that have already started can\'t be resumed." Buttons: Delete, Disconnect. Disconnect acts only on active accounts and does not mention the rest. Delete of everything is titled "Delete all email accounts" and adds "No email accounts will be left to send from."',
           undo: 'No', code: [{ label: 'email-accounts-actions.tsx L163-207 (icon-only bar, tooltips only)', url: ACT + '#L163-L207' }, { label: 'email-accounts-actions.tsx L684-740 (both modals, "Yes")', url: ACT + '#L684-L740' }, { label: 'en.ts L1647-1650 ("all the selected email accounts")', url: LOC + '#L1647-L1650' }, { label: 'helper.ts L52-55 ("6 Email Account(s) selected.")', url: BAN + '#L52-L55' }],
           v3: 'saleshandy-app b39fe37 has no Email Accounts page (src/features has none), so nothing to change there yet.' },
         { n: 18, surface: 'Email accounts', action: 'Single Delete, Disconnect (row menu)', patterns: 'F',
-          breakdown: 'Account named in the title. Same rows as bulk for that one account; sequences that pause are named.', undo: 'No',
+          breakdown: 'Title: "Delete email account" or "Disconnect email account"; the account is not named. Same paragraph as bulk for that one account; sequences that pause are named.', undo: 'No',
           code: [{ label: 'email-accounts-table.tsx L194-258 (row menu)', url: TBL + '#L194-L258' }, { label: 'delete-email-account-modal.tsx L16-41 (account not named)', url: EA + 'components/delete-email-account-modal/delete-email-account-modal.tsx#L16-L41' }, { label: 'disconnect-email-account-modal.tsx', url: EA + 'components/disconnect-email-account-modal/disconnect-email-account-modal.tsx' }] },
         { n: 19, surface: 'Email accounts', action: 'Status switch to Pause', patterns: 'F H',
-          breakdown: 'Sequences that pause (no other sender left), sequences that keep sending.', undo: 'Yes, 10 seconds',
+          breakdown: 'Title "Pause email account", button "Pause", no icon (the switch has none). Paragraph: sequences that pause (named), sequences that keep sending, "<email> stops sending until you activate it again." No undo sentence; the toast carries Undo.', undo: 'Yes, 10 seconds',
           code: [{ label: 'get-email-accounts-columns.tsx L250-263 (switch)', url: COL + '#L250-L263' }, { label: 'email-accounts-content.tsx L1062-1068, L800-806 (fires at once)', url: CNT + '#L1062-L1068' }, { label: 'email-accounts-content.tsx L474 ("Email account paused successfully")', url: CNT + '#L474' }] },
         { n: 20, surface: 'Email accounts', action: 'Remove tags', patterns: 'A F H',
-          breakdown: 'Tags on the selected accounts, each with how many of them carry it; the picker is the breakdown. The consequence counts the accounts that lose at least one tag.', undo: 'Yes, 10 seconds',
+          breakdown: 'Title "Remove tags". Tags on the selected accounts, each with how many of them carry it; the picker is the breakdown. Footer counts "0 of 3 picked". The button counts the tags picked.', undo: 'Yes, 10 seconds',
           code: [{ label: 'add-remove-tag.tsx L102-153 (tag picker, "Apply", no count)', url: TAG + '#L102-L153' }, { label: 'email-accounts-actions.tsx L285-310', url: ACT + '#L285-L310' }] },
       ],
       notes: [
@@ -125,7 +125,7 @@
         'Pause versus keep sending: a sequence pauses only when no other active account sends for it. This split comes from the September mailbox disconnect/delete PRD; production copy says every sequence using the account pauses. Backend confirms which is true before build.',
         'Warm-up row shows for Delete only. Whether Disconnect also stops warm-up is not verified; add the row if it does.',
         'Pause: the switch flips at once and the row shows Paused; Undo flips it back. Activate (paused to active) and Connect stay one click.',
-        'Disconnect is blue (the account can be reconnected); Delete is red. Neither has undo.',
+        'Disconnect is blue (the account can be reconnected); Delete is red. Neither has undo. Delete no longer asks for a typed word (production does not either for email accounts).',
         'The default account is not guarded today when deleted; out of scope here.',
       ],
     },
@@ -253,71 +253,63 @@
     if (imp) imp.prepend(h(`<p class="ea-lead nx-new">${html}</p>`));
   }
 
-  // rows shared by delete, disconnect and pause; `one` = a single account ("it") or several ("them")
-  function impactRows(imp, one, withWarm) {
-    return [
-      { key: 'stop', label: 'Sequences that pause, no other sender left', value: imp.stop.length },
-      { key: 'keep', label: 'Sequences that keep sending from other accounts', value: imp.keep.length },
-      ...(withWarm ? [{ key: 'warm', label: 'Accounts whose warm-up stops', value: one ? 0 : imp.warm }] : []),
-    ];
-  }
-  const sentenceFor = (one) => (r) => ({
-    stop: `${r.value === 1 ? '1 sequence pauses' : `${fmt(r.value)} sequences pause`}; no other sender is left.`,
-    keep: `${nS(r.value)} keep${r.value === 1 ? 's' : ''} sending from other accounts.`,
-    warm: one ? 'Its warm-up stops.' : `Warm-up stops on ${nE(r.value)}.`,
-  }[r.key]);
-  const hasImpact = (imp, warm) => imp.stop.length + imp.keep.length + (warm ? imp.warm : 0) > 0;
-  const stopNote = (imp) => (imp.stop.length ? `${quoteList(imp.stop)} ${imp.stop.length === 1 ? 'has' : 'have'} no other sender.` : null);
+  // R S3: facts as one plain paragraph, not a ledger. `one` = a single account ("it") or several ("them").
+  // The kit counts first (skeleton, then text), so the paragraph rides on a single row and its sentence callback.
+  const stopWords = (imp) => {
+    const n = imp.stop.length;
+    return `${quoteList(imp.stop)} ${n === 1 ? 'pauses' : 'pause'} because no other sender is left.`;
+  };
+  const factsOf = (imp, one, withWarm) => [
+    imp.stop.length ? stopWords(imp) : null,
+    imp.keep.length ? `${nS(imp.keep.length)} keep${imp.keep.length === 1 ? 's' : ''} sending from other accounts.` : null,
+    withWarm && (one ? true : imp.warm) ? (one ? 'Its warm-up stops.' : `Warm-up stops on ${nE(imp.warm)}.`) : null,
+  ].filter(Boolean).join(' ');
+  const factRows = (imp, one, withWarm) => {
+    const t = factsOf(imp, one, withWarm);
+    return t ? [{ key: 'facts', label: '', value: 1, text: t }] : [];
+  };
+  const factSentence = (r) => r.text;
 
   function openBulk(kind) {
     const sel = selected();
     const isDel = kind === 'delete';
     const targets = isDel ? sel : sel.filter((a) => a.status === 'active');
-    const rest = sel.length - targets.length;
     const N = targets.length;
     if (!N) { nxToast({ message: 'None of the selected email accounts are active', variant: 'error' }); return null; }
-    if (N === 1) return openSingle(kind, targets[0], rest);
+    if (N === 1) return openSingle(kind, targets[0]);
     const imp = impact(targets);
     const all = isDel && N === list().length;
-    const warmOne = isDel && imp.warm;
-    const notes = [stopNote(imp), rest ? `${nE(rest)} ${rest === 1 ? 'is' : 'are'} already paused or disconnected and ${rest === 1 ? 'stays' : 'stay'} as ${rest === 1 ? 'it is' : 'they are'}.` : null].filter(Boolean);
+    const warm = isDel && imp.warm > 0;
+    const resume = isDel && targets.some((a) => a.seqs.length) ? "Paused sequences that have already started can't be resumed." : '';
     const d = nxImpactDialog(dlg({
-      title: isDel ? (all ? `Delete all ${nE(N)}?` : `Delete ${nE(N)}?`) : `Disconnect ${nE(N)}?`,
+      title: isDel ? (all ? 'Delete all email accounts' : 'Delete email accounts') : 'Disconnect email accounts',
       tone: isDel ? 'danger' : 'primary',
-      rows: hasImpact(imp, isDel) ? impactRows(imp, false, isDel && warmOne) : [],
-      sentence: sentenceFor(false),
-      note: notes.join(' ') || null,
-      consequence: isDel
-        ? `${targets.some((a) => a.seqs.length) ? "Paused sequences that have already started can't be resumed. " : ''}This can't be undone.${all ? ' No email accounts will be left to send from.' : ''}`
-        : 'They stop sending until you reconnect them.',
-      primaryLabel: isDel ? (all ? `Delete all ${nE(N)}` : `Delete ${nE(N)}`) : `Disconnect ${nE(N)}`,
-      failMessage: isDel
-        ? { title: "We couldn't delete these email accounts because a teammate changed one of them a moment ago.", body: 'Refresh the page and try again.' }
-        : { title: "We couldn't disconnect these email accounts because Google and Microsoft did not respond in time.", body: 'Nothing changed. Try again in a minute.' },
+      icon: isDel ? 'trash' : 'ea-Unlink',
+      rows: factRows(imp, false, warm),
+      sentence: factSentence,
+      consequence: isDel ? `${resume}${all ? `${resume ? ' ' : ''}No email accounts will be left to send from.` : ''}` : 'They stop sending until you reconnect them.',
+      primaryLabel: isDel ? 'Delete' : 'Disconnect',
+      failMessage: { title: `We couldn't ${isDel ? 'delete' : 'disconnect'} these email accounts. ${isDel ? 'Refresh the page and try again.' : 'Try again in a minute.'}`, body: '' },
       onConfirm: () => done(kind, targets),
     }));
     return d;
   }
 
-  function openSingle(kind, a, rest = 0) {
+  function openSingle(kind, a) {
     const isDel = kind === 'delete';
     const imp = impact([a]);
     const active = a.status === 'active';
-    const rows = active && a.seqs.length ? impactRows(imp, true, false) : [];
     const warm = isDel && a.warmup === 'running';
+    const resume = isDel && a.seqs.length ? "Paused sequences that have already started can't be resumed." : '';
     const d = nxImpactDialog(dlg({
-      title: `${isDel ? 'Delete' : 'Disconnect'} ${esc(a.email)}?`,
+      title: isDel ? 'Delete email account' : 'Disconnect email account',
       tone: isDel ? 'danger' : 'primary',
-      rows,
-      sentence: sentenceFor(true),
-      note: [stopNote(imp), rest ? `${nE(rest)} ${rest === 1 ? 'is' : 'are'} already paused or disconnected and ${rest === 1 ? 'stays' : 'stay'} as ${rest === 1 ? 'it is' : 'they are'}.` : null].filter(Boolean).join(' ') || null,
-      consequence: isDel
-        ? `${a.seqs.length ? `${warm ? 'Its warm-up stops, and paused' : 'Paused'} sequences that have already started can't be resumed.` : (warm ? 'Its warm-up stops.' : '')} This can't be undone.`.trim()
-        : 'It stops sending until you reconnect it.',
-      primaryLabel: `${isDel ? 'Delete' : 'Disconnect'} email account`,
-      failMessage: isDel
-        ? { title: `We couldn't delete ${esc(a.email)} because a teammate changed it a moment ago.`, body: 'Refresh the page and try again.' }
-        : { title: `We couldn't disconnect ${esc(a.email)} because ${a.type === 'microsoft' ? 'Microsoft' : a.type === 'google' ? 'Google' : 'the mail server'} did not respond in time.`, body: 'Nothing changed. Try again in a minute.' },
+      icon: isDel ? 'trash' : 'ea-Unlink',
+      rows: active && a.seqs.length ? factRows(imp, true, warm) : (warm ? [{ key: 'facts', label: '', value: 1, text: 'Its warm-up stops.' }] : []),
+      sentence: factSentence,
+      consequence: isDel ? resume : 'It stops sending until you reconnect it.',
+      primaryLabel: isDel ? 'Delete' : 'Disconnect',
+      failMessage: { title: `We couldn't ${isDel ? 'delete' : 'disconnect'} this email account. ${isDel ? 'Refresh the page and try again.' : 'Try again in a minute.'}`, body: '' },
       onConfirm: () => done(kind, [a]),
     }));
     if (!active) addLead(d, `It is ${a.status}, so nothing sends from it.`);
@@ -338,17 +330,16 @@
     }
   }
 
-  /* Pause from the switch (row 19): blue, undo */
+  /* Pause from the switch (row 19): calm confirm, blue, undo toast. The switch has no icon, so the dialog has none */
   function openPause(a) {
     const imp = impact([a]);
     const d = nxImpactDialog(dlg({
-      title: `Pause ${esc(a.email)}?`, tone: 'primary', icon: NX.IMG('pause-circle.svg'),
-      rows: a.seqs.length ? impactRows(imp, true, false) : [],
-      sentence: sentenceFor(true),
-      note: stopNote(imp),
-      consequence: 'It stops sending until you activate it again. You can undo this for 10 seconds.',
-      primaryLabel: 'Pause email account',
-      failMessage: { title: `We couldn't pause ${esc(a.email)} because it was disconnected a moment ago.`, body: 'Refresh the page.' },
+      title: 'Pause email account', undoable: true,
+      rows: a.seqs.length ? factRows(imp, true, false) : [],
+      sentence: factSentence,
+      consequence: `${esc(a.email)} stops sending until you activate it again.`,
+      primaryLabel: 'Pause',
+      failMessage: { title: "We couldn't pause this email account. Refresh the page and try again.", body: '' },
       onConfirm: () => {
         a.status = 'paused'; render(); flash(a.id);
         nxUndoToast({
@@ -387,15 +378,16 @@
     let failed = false;
     const affected = () => accts.filter((a) => a.tags.some((t) => pick.has(t))).length;
     const ctrl = nxDialog({
-      title: N === 1 ? `Remove tags from ${esc(accts[0].email)}?` : `Remove tags from ${nE(N)}?`,
-      tone: 'primary', icon: NX.IMG('tag-blue.svg'), body, primaryLabel: 'Remove tags', primaryDisabled: true,
+      title: 'Remove tags',
+      tone: 'primary', icon: 'ea-Trash', body, primaryLabel: 'Remove tags', primaryDisabled: true,
+      stake: { text: `0 of ${counts.length} picked`, kind: 'count' }, initialFocus: 'field',
       onPrimary(c) {
         c.setError(null); c.setBusy(true);
         setTimeout(() => {
           if (!c.el.isConnected) return;
           if (S.result === 'fail') {
             c.setBusy(false);
-            c.setError(`<b>We couldn't remove these tags because a teammate deleted “${esc([...pick][0])}” a moment ago.</b>Refresh the page.`);
+            c.setError(`<b>We couldn't remove these tags. Refresh the page and try again.</b>`);
             c.primaryBtn.focus();
             return;
           }
@@ -418,11 +410,10 @@
     function sync() {
       const k = pick.size;
       const M = affected();
-      const who = M === 1 ? accts.find((a) => a.tags.some((t) => pick.has(t))) : null;
-      ctrl.el.querySelector('h2').innerHTML = k ? `Remove ${k} ${plural(k, 'tag', 'tags')} from ${who ? esc(who.email) : nE(M)}?` : (N === 1 ? `Remove tags from ${esc(accts[0].email)}?` : `Remove tags from ${nE(N)}?`);
-      ctrl.setPrimary({ label: k ? `Remove ${k} ${plural(k, 'tag', 'tags')}${M > 1 ? ` from ${nE(M)}` : ''}` : 'Remove tags', disabled: !k });
+      ctrl.setStake({ text: `${k} of ${counts.length} picked`, kind: 'count' });
+      ctrl.setPrimary({ label: k ? `Remove ${k} ${plural(k, 'tag', 'tags')}` : 'Remove tags', disabled: !k });
       cons.innerHTML = k
-        ? `${k === 1 ? 'It comes' : 'They come'} off ${N === 1 ? 'this email account' : failed ? `the email accounts that carry ${k === 1 ? 'it' : 'them'}` : nE(M)}; sending is not affected. You can undo this for 10 seconds.`
+        ? `${k === 1 ? 'It comes' : 'They come'} off ${N === 1 ? 'this email account' : failed ? `the email accounts that carry ${k === 1 ? 'it' : 'them'}` : nE(M)}; sending is not affected.`
         : 'Pick the tags to remove. Sending is not affected.';
     }
     function draw() {

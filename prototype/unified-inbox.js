@@ -139,7 +139,7 @@
 
   /* ───────── shell ───────── */
   const shell = nxShell({
-    active: 'inbox', rule: true,
+    active: 'inbox',
     title: 'Unified Inbox',
     controls: [
       { key: 'inbox', label: 'Inbox', value: S.inbox, options: [['1284', '1,284'], ['12480', '12,480 (over cap)']], onChange: (v) => { S.inbox = v; DATA = build(Number(v)); hidden.clear(); clearSel(); S.page = 1; S.feed = 'all'; applySel(S.sel); } },
@@ -149,13 +149,13 @@
       { key: 'view', label: 'View', value: S.view, options: [['today', 'Today'], ['proposed', 'Proposed']], onChange: (v) => { S.view = v; render(); } },
     ],
     devNotes: {
-      intro: 'Spec rows 8 to 10. The breakdown counts come from the backend before the dialog opens; with "Select all" the client only holds 25 rows. The real change starts after 10 seconds and can be cancelled until then.',
+      intro: 'Spec rows 8 to 10, dialog design R. All three are blue because the 10-second undo exists (the toast says so, the dialog does not). The counts come from the backend when the dialog opens; with "Select all" the client only holds 25 rows. The real change starts after 10 seconds and can be cancelled until then.',
       rows: [
-        { n: 8, surface: 'Unified Inbox', action: 'Bulk delete conversation', patterns: 'A B F H', breakdown: 'Conversations (total), of which: from prospects still in an active sequence, with unread replies, with a scheduled reply or a draft. Title says "all" and the consequence adds "This empties Unified Inbox." when everything in All is selected.', undo: 'Yes, 10 seconds. Backend already soft-deletes (unifiedEmailRepository.softDelete), so undo restores the rows.',
+        { n: 8, surface: 'Unified Inbox', action: 'Bulk delete conversation', patterns: 'A B F H', breakdown: 'Title "Delete conversations", blue (the 10-second undo exists), buttons Cancel / Delete, no stake. Body: the emails stay in your mailbox and disappear from Saleshandy, then only the facts that matter: how many are from prospects still in an active sequence, have unread replies, or have a scheduled reply or draft. Over the cap it says how many are deleted and to run it again.', undo: 'Yes, 10 seconds. Backend already soft-deletes (unifiedEmailRepository.softDelete), so undo restores the rows.',
           code: [{ label: 'actions-row L535-542 (trash icon, last of five, no count)', url: ROW + '#L535-L542' }, { label: 'actions-row L704-717 (singular "this email thread")', url: ROW + '#L704-L717' }, { label: 'actions-row L343-365 (onDelete)', url: ROW + '#L343-L365' }] },
-        { n: 9, surface: 'Unified Inbox', action: 'Bulk unsubscribe', patterns: 'A B F H', breakdown: 'Prospects (unique, not already unsubscribed), of which: still in an active sequence, which stops; also in other sequences, which stop too. A note says when conversations outnumber prospects and who is already unsubscribed.', undo: 'Yes, 10 seconds. Unsubscribe is contact-level (contactsService.changeContactStatusToUnsubscribed), so undo has to restore each contact\'s earlier status.',
+        { n: 9, surface: 'Unified Inbox', action: 'Bulk unsubscribe', patterns: 'A B F H', breakdown: 'Title "Unsubscribe prospects", red, icon of the bar button, buttons Cancel / Unsubscribe, footer "Can\'t be undone", focus on Cancel. Body: they will not get emails from any sequence again, then how many are in an active sequence (which stops) and also in other sequences (which stop too); a note says when conversations outnumber prospects. Prospects already unsubscribed are left as they are, with no line saying so.', undo: 'No. Same rule as Sequence > Prospects: a prospect is shared across sequences, so the system cannot tell a resubscribe by the user from the recipient\'s own unsubscribe (compliance risk).',
           code: [{ label: 'actions-row L510-519 (Ban icon, tooltip "Mark as unsubscribe")', url: ROW + '#L510-L519' }, { label: 'actions-row L719-739 ("Do you want to unsubscribe this prospects?", "Yes")', url: ROW + '#L719-L739' }, { label: 'mail-item.tsx L208-214 (Unsubscribed pill)', url: ITEM + '#L208-L214' }] },
-        { n: 10, surface: 'Unified Inbox', action: 'Bulk assign outcome', patterns: 'A F H', breakdown: 'Before a pick: no outcome yet, already have an outcome (top ones named). After a pick: no outcome yet, have a different outcome which is replaced (top ones named); those that already have the picked outcome are named in a note. One count request returns counts per current outcome; the dialog derives rows for any pick without another call.', undo: 'Yes, 10 seconds. Undo restores each conversation\'s earlier outcome, so the job must keep the previous value per thread until it commits.',
+        { n: 10, surface: 'Unified Inbox', action: 'Bulk assign outcome', patterns: 'A F H', breakdown: 'Title "Assign outcome", blue, buttons Cancel / Assign. The picker comes first and nothing else is said until a pick; then one sentence: how many have a different outcome (replaced, or removed for No outcome) and how many already have the pick and stay. One count request returns counts per current outcome; the dialog derives the sentence for any pick without another call.', undo: 'Yes, 10 seconds. Undo restores each conversation\'s earlier outcome, so the job must keep the previous value per thread until it commits.',
           code: [{ label: 'actions-row L524-531 (tag icon, tooltip "Assign outcome")', url: ROW + '#L524-L531' }, { label: 'actions-row L647-702 ("Assign Outcome" picker, "Done", no count)', url: ROW + '#L647-L702' }, { label: 'actions-row L317-341 (onCategoryAssign replaces silently)', url: ROW + '#L317-L341' }] },
       ],
       notes: [
@@ -299,10 +299,13 @@
     // over the cap the action covers only the first 10,000: never say "all", say how many stay
     const matching = S.all ? visible().length - S.desel.size : N;
     const stay = Math.max(0, matching - N);
-    const title = N === 1 ? `${VERB.base} the conversation with ${esc(list[0].name)} from Unified Inbox?`
-      : stay ? `${VERB.base} the first ${fmt(N)} of ${fmt(matching)}${scopeAll()} conversations from Unified Inbox?`
-      : all || S.all ? `${VERB.base} all ${fmt(N)}${scopeAll()} conversations from Unified Inbox?` : `${VERB.base} ${nC(N)} from Unified Inbox?`;
-    let one = {};
+    const title = `${VERB.base} ${N === 1 ? 'conversation' : 'conversations'}`;
+    // what is deleted, then only the facts that decide (P2); the undo sentence is the toast's (P3)
+    const facts = [];
+    if (s.active) facts.push(`${fmt(s.active)} ${s.active === 1 ? 'is' : 'are'} from prospects still in an active sequence`);
+    if (s.unread) facts.push(`${fmt(s.unread)} ${s.unread === 1 ? 'has an unread reply' : 'have unread replies'}`);
+    if (s.sd) facts.push(`${fmt(s.sd)} ${s.sd === 1 ? 'has' : 'have'} a scheduled reply or a draft`);
+    let factLine = '';
     if (N === 1) {
       const t = list[0];
       const bits = [];
@@ -310,20 +313,15 @@
       if (t.sched) bits.push('has a scheduled reply');
       if (t.draft) bits.push('has a draft reply');
       if (t.active && !t.unsub) bits.push('is still in an active sequence');
-      one = single(bits.length ? `${first(t)} ${join(bits)}.` : `${first(t)} has no unread reply, scheduled reply or draft here.`);
-    }
+      factLine = bits.length ? `${first(t)} ${join(bits)}.` : '';
+    } else if (facts.length) factLine = `${join(facts)}.`.replace(/^./, (c) => c.toUpperCase());
+    const capLine = stay ? ` Only the first ${fmt(N)} of ${fmt(matching)} are deleted. Run it again for the rest.` : '';
+    const text = `The emails stay in your mailbox; they disappear from Saleshandy.${factLine ? ' ' + factLine : ''}${capLine}`;
     return nxImpactDialog(common({
-      title, tone: 'danger', undoable: { n: N, all: all || (S.all && !stay) },
-      rows: [
-        { key: 'active', label: 'From prospects still in an active sequence', value: s.active },
-        { key: 'unread', label: 'With unread replies', value: s.unread },
-        { key: 'sd', label: 'With a scheduled reply or a draft', value: s.sd },
-      ],
-      sentence: (r) => ({ active: `${fmt(r.value)} ${r.value === 1 ? 'is' : 'are'} from prospects still in an active sequence.`, unread: `${fmt(r.value)} ${r.value === 1 ? 'has an unread reply' : 'have unread replies'}.`, sd: `${fmt(r.value)} ${r.value === 1 ? 'has' : 'have'} a scheduled reply or a draft.` }[r.key]),
-      consequence: `The emails stay in your mailbox; they disappear from Saleshandy. You can undo this for 10 seconds.${all ? ' This empties Unified Inbox.' : ''}${stay ? ` ${fmt(stay)} stay. Run it again for the rest.` : ''}`,
-      primaryLabel: N === 1 ? `${VERB.base} conversation` : all && !stay ? `${VERB.base} all ${nC(N)}` : `${VERB.base} ${nC(N)}`,
-      failMessage: { title: `We couldn't ${VERB.base.toLowerCase()} ${N === 1 ? 'this conversation' : 'these conversations'} because the connection to Saleshandy dropped.`, body: `Nothing was ${VERB.past.toLowerCase()}. Check your connection and try again.` },
-      ...one,
+      title, undoable: { n: N, all: all || (S.all && !stay) }, icon: 'trash',
+      rows: [{ key: 'all', label: '', value: 1 }], sentence: () => text,
+      primaryLabel: VERB.base,
+      failMessage: { title: `We couldn't ${VERB.base.toLowerCase()} ${N === 1 ? 'this conversation' : 'these conversations'}. Check your connection and try again.`, body: '' },
       onConfirm: () => {
         const ids = list.map((t) => t.id);
         ids.forEach((id) => hidden.add(id));
@@ -351,40 +349,23 @@
     const oth = targets.filter((t) => t.other).length;
     const notes = [];
     if (prospects.length < list.length) notes.push(`These ${nC(list.length)} are with ${nP(prospects.length)}.`);
-    if (already) notes.push(`${fmt(already)} ${already === 1 ? 'is' : 'are'} already unsubscribed and ${already === 1 ? 'stays' : 'stay'} as ${already === 1 ? 'it is' : 'they are'}.`);
     const all = isEverything();
-    const title = N === 1 ? `Unsubscribe ${esc(targets[0].name)} from every sequence?` : all ? `Unsubscribe all ${nP(N)} from every sequence?` : `Unsubscribe ${nP(N)} from every sequence?`;
-    let one = {};
-    if (N === 1) {
-      const t = targets[0];
-      const bits = [];
-      if (t.active) bits.push('is still in an active sequence, which stops');
-      if (t.other) bits.push(`${t.active ? 'is ' : 'is '}also in other sequences, which stop too`);
-      one = single(bits.length ? `${first(t)} ${bits.join(' and ')}.` : `${first(t)} is not in any active sequence.`);
-    }
+    const lead = N === 1 ? `${first(targets[0])} won’t get emails from any sequence again.` : 'They won’t get emails from any sequence again.';
+    const bits = [];
+    if (act) bits.push(`${fmt(act)} ${act === 1 ? 'is' : 'are'} in an active sequence, which stops`);
+    if (oth) bits.push(`${fmt(oth)} ${oth === 1 ? 'is' : 'are'} also in other sequences, which stop too`);
+    const text = [lead, bits.map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`).join(' '), ...notes].filter(Boolean).join(' ');
     const prev = new Map();
     return nxImpactDialog(common({
-      title, tone: 'danger', undoable: { n: N, all }, icon: NX.IMG('unsubscribe-ban.svg'),
-      rows: [
-        { key: 'act', label: 'Still in an active sequence, which stops', value: act },
-        { key: 'oth', label: 'Also in other sequences, which stop too', value: oth },
-      ],
-      sentence: (r) => (r.key === 'act' ? `${fmt(r.value)} ${r.value === 1 ? 'is' : 'are'} still in an active sequence, which stops.` : `${fmt(r.value)} ${r.value === 1 ? 'is' : 'are'} also in other sequences, which stop too.`),
-      note: notes.length ? notes.join(' ') : null,
-      consequence: `No sequence will email ${N === 1 ? first(targets[0]) : 'them'} again. You can undo this for 10 seconds.`,
-      primaryLabel: N === 1 ? 'Unsubscribe prospect' : `Unsubscribe ${nP(N)}`,
-      failMessage: { title: `We couldn't unsubscribe ${N === 1 ? 'this prospect' : 'these prospects'} because the connection to Saleshandy dropped.`, body: 'No one was unsubscribed. Check your connection and try again.' },
-      ...one,
+      title: N === 1 ? 'Unsubscribe prospect' : 'Unsubscribe prospects', tone: 'danger', icon: 'unavailable',
+      rows: [{ key: 'all', label: '', value: 1 }], sentence: () => text,
+      primaryLabel: 'Unsubscribe',
+      failMessage: { title: `We couldn't unsubscribe ${N === 1 ? 'this prospect' : 'these prospects'}. Check your connection and try again.`, body: '' },
       onConfirm: () => {
         const pids = new Set(targets.map((t) => t.pid));
         DATA.forEach((t) => { if (pids.has(t.pid)) { prev.set(t.id, [t.unsub, t.active]); t.unsub = true; t.active = false; } });
         clearSel(); render();
-        nxUndoToast({
-          message: `Unsubscribed ${nP(N)}`,
-          undoneMessage: `Undone. ${nP(N)} ${N === 1 ? 'is' : 'are'} subscribed again`,
-          onUndo: () => { DATA.forEach((t) => { if (prev.has(t.id)) { [t.unsub, t.active] = prev.get(t.id); } }); clearSel(); render(); },
-          onCommit: () => {},
-        });
+        nxToast({ message: `Unsubscribed ${nP(N)}` });
       },
     }));
   }
@@ -410,25 +391,29 @@
     const N = list.length;
     let picked = null;
     let loaded = false;
-    const title = N === 1 ? `Assign an outcome to the conversation with ${esc(list[0].name)}?` : S.all ? `Assign an outcome to all ${fmt(N)}${scopeAll()} conversations?` : `Assign an outcome to ${nC(N)}?`;
-    const sentence = (r) => {
+    // nothing is said until an outcome is picked; then only what the pick replaces (P2). Undo sentence is the toast's (P3).
+    const text = (k) => {
+      if (!k) return '';
+      const r = outcomeRows(s, k);
       if (N === 1) {
         const t = list[0];
-        return t.out === 'unc' ? `${first(t)}'s conversation has no outcome yet.` : `${first(t)}'s conversation is ${esc(oName(t.out))} now; that is replaced.`;
+        if (t.out === k) return `This conversation already has ${esc(oName(k))}.`;
+        return t.out === 'unc' ? '' : k === 'unc' ? `Its outcome, ${esc(oName(t.out))}, is removed.` : `Its outcome, ${esc(oName(t.out))}, is replaced.`;
       }
-      return r.key === 'none' ? `All ${fmt(N)} have no outcome yet.` : `All ${fmt(N)} have an outcome now; it is replaced.`;
+      const parts = [];
+      if (r.repN) parts.push(k === 'unc' ? `${fmt(r.repN)} ${r.repN === 1 ? 'has an outcome, which is removed' : 'have an outcome, which is removed'}` : `${fmt(r.repN)} ${r.repN === 1 ? 'has a different outcome, which is replaced' : 'have a different outcome, which is replaced'}`);
+      if (r.same) parts.push(`${fmt(r.same)} already ${r.same === 1 ? 'has' : 'have'} ${esc(oName(k))} and ${r.same === 1 ? 'stays' : 'stay'} as ${r.same === 1 ? 'it is' : 'they are'}`);
+      return parts.map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`).join(' ');
     };
-    const base = outcomeRows(s, null);
     const extra = {
       render(el) { el.classList.add('ui-picker'); el.innerHTML = '<label class="ui-picker-l" id="ui-pick-l">Outcome</label><div class="ui-picker-sel"></div>'; extra.sel = window.UI_OUTCOME_SELECT(el.querySelector('.ui-picker-sel'), (k) => { picked = k; update(); }); },
       value() { return picked; },
     };
     const dlg = nxImpactDialog(common({
-      title, tone: 'primary', icon: NX.IMG('tag-blue.svg'),
-      rows: base.rows, sentence, extra,
-      consequence: 'You can undo this for 10 seconds.',
-      primaryLabel: `Assign outcome to ${nC(N)}`,
-      failMessage: { title: 'We couldn\'t assign this outcome because it was deleted in Settings a moment ago.', body: 'Refresh the page to get the current outcomes, then try again.' },
+      title: 'Assign outcome', undoable: { n: N, all: S.all }, icon: 'tag',
+      rows: [{ key: 'all', label: '', value: 1 }], sentence: () => '', extra,
+      primaryLabel: 'Assign',
+      failMessage: { title: 'We couldn\'t assign this outcome because it was deleted in Settings. Refresh the page, then try again.', body: '' },
       onConfirm: (k) => {
         const prev = list.map((t) => [t, t.out]);
         list.forEach((t) => { t.out = k; });
@@ -445,21 +430,18 @@
     c.el.querySelector('.nx-impact').prepend(c.el.querySelector('.nx-extra'));
     c.setPrimary({ disabled: true });
     const box = c.el.querySelector('.nx-breakdown');
-    const noteEl = h('<p class="nx-note" hidden></p>');
-    box.after(noteEl);
-    const cons = c.el.querySelector('.nx-consequence');
-    // the kit fills the breakdown after the count arrives; watch for that, then keep it in step with the pick
+    box.style.display = 'none'; // nothing to say before a pick
+    // the kit fills the box after the count arrives; watch for that, then keep it in step with the pick
     new MutationObserver(() => { if (!loaded && !box.querySelector('[aria-busy]')) { loaded = true; update(); } }).observe(box, { childList: true, subtree: true });
     function update() {
-      const r = outcomeRows(s, picked);
+      if (loaded && box.querySelector('.nx-loadfail')) box.style.display = '';
       if (loaded && !box.querySelector('.nx-loadfail')) {
-        const html = NX.renderRows(r.rows, (row) => sentence(row));
+        const t = text(picked);
+        const html = t ? `<p class="nx-sentence">${t}</p>` : '';
         if (box.innerHTML !== html) box.innerHTML = html;
-        noteEl.hidden = !(picked && r.same);
-        if (picked && r.same) noteEl.textContent = `${fmt(r.same)} already ${r.same === 1 ? 'has' : 'have'} ${oName(picked)} and ${r.same === 1 ? 'stays' : 'stay'} as ${r.same === 1 ? 'it is' : 'they are'}.`;
+        box.style.display = t ? '' : 'none'; // an empty box would still add a 16px gap
       }
-      cons.textContent = (r.repN || !loaded) && picked === 'unc' ? 'Their current outcomes are removed. You can undo this for 10 seconds.' : 'You can undo this for 10 seconds.'; // the row already says "replaced"
-      if (picked) c.setPrimary({ disabled: false, label: `Assign “${esc(oName(picked))}” to ${nC(N)}` });
+      if (picked) c.setPrimary({ disabled: false });
     }
     setTimeout(() => extra.sel && extra.sel.bar.focus({ preventScroll: true }), 0);
     dlg.extra = extra;

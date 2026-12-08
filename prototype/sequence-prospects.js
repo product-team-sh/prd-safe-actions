@@ -117,11 +117,11 @@
       { key: 'view', label: 'View', value: S.view, options: [['today', 'Today'], ['proposed', 'Proposed']], onChange: (v) => { S.view = v; render(); } },
     ],
     devNotes: {
-      intro: 'Bulk bar is icon-only with tooltips; each confirmation is short: action name, one sentence, a skipped-prospects line only when some selected prospects will be skipped, and a grey "This can\'t be undone" note row only for Remove, Unsubscribe and Mark as finished. No counts, no typing. Direction D, 19 Nov 2026.',
+      intro: 'Bulk bar is icon-only with tooltips. Each confirmation is direction R: the pressed icon, the action name as title, one or two plain sentences. No counts, no typing, no list of skipped prospects. Red dialogs (Remove, Unsubscribe) carry "Can\'t be undone" in the footer and open with Cancel focused. Mark as finished stays blue (no data is lost) and carries the same footer line.',
       rows: [
-        { n: 1, surface: 'Sequence > Prospects', action: 'Remove from sequence, Unsubscribe', patterns: 'Red icon and button', breakdown: 'None. Remove: "Selected prospects stop getting emails from this sequence and their progress is deleted.", plus "This leaves the sequence empty." when every prospect is selected, note: "This can\'t be undone. To email them again, add them to the sequence again." Unsubscribe: "Selected prospects will not get emails from any sequence again.", "Prospects who are already unsubscribed will be skipped." (only when it applies), note: "This can\'t be undone. To email them again, remove them from the sequence and add them again."', undo: 'None. Remove deletes their progress; Unsubscribe cannot be reversed',
+        { n: 1, surface: 'Sequence > Prospects', action: 'Remove from sequence, Unsubscribe', patterns: 'Red icon and button', breakdown: 'None. Remove: "Selected prospects stop getting emails from this sequence and their progress is deleted." (plus "This leaves the sequence empty." when every prospect is selected) and "To email them again, add them to the sequence again." Unsubscribe: "Selected prospects won\'t get emails from any sequence again." and "To email them again, remove them from the sequence and add them again." Footer stake on both: "Can\'t be undone".', undo: 'None. Remove deletes their progress; Unsubscribe cannot be reversed',
           code: [{ label: 'contact-list-header.tsx L119-152', url: HDR + '#L119-L152' }, { label: 'contact-list-content.tsx L542-608', url: CNT + '#L542-L608' }], v3: '' },
-        { n: 2, surface: 'Sequence > Prospects', action: 'Mark as replied, Mark as finished, Resume, Pause', patterns: 'Blue icon and button', breakdown: 'None. Replied: "The sequence stops for selected prospects.", skipped line "Prospects who are already marked as replied will be skipped." Finished: same body, "Prospects who are already finished will be skipped.", note: "This can\'t be undone. To bring them back, remove them from the sequence and add them again." Resume: "Selected prospects continue from their current step.", skip "not paused". Pause: "Emails to selected prospects stop until the pause ends or you resume them.", skip "not in progress".', undo: 'Replied: 10 seconds. Finished, Resume, Pause: none',
+        { n: 2, surface: 'Sequence > Prospects', action: 'Mark as replied, Mark as finished, Resume, Pause', patterns: 'Blue icon and button', breakdown: 'None. Replied: "The sequence stops for selected prospects." Finished (blue, footer "Can\'t be undone"): same body and "To bring them back, remove them from the sequence and add them again.", footer "Can\'t be undone". Resume: "Selected prospects continue from their current step." Pause: "Emails to selected prospects stop until the pause ends or you resume them." with today\'s duration choice. Prospects already in the target status are left as they are, with no line saying so.', undo: 'Replied: 10 seconds. Finished, Resume, Pause: none',
           code: [{ label: 'contact-list-header.tsx L131-185', url: HDR + '#L131-L185' }, { label: 'contact-list-content.tsx L586-647 (pause keeps its duration picker)', url: CNT + '#L586-L647' }], v3: '' },
       ],
       notes: [
@@ -255,24 +255,22 @@
 
   /* ───────── dialogs: short, like Tasks' bulk Snooze ───────── */
   const nP = (n) => `${fmt(n)} ${plural(n, 'prospect', 'prospects')}`;
-  // One shell for every action: own icon, name as title, one or two sentences, optional exclusions line.
+  // One shell for every action (direction R): the pressed control's icon, the action's name as title, one or two plain sentences.
+  // Red (Unsubscribe, Remove) gets the automatic "Can't be undone" stake and focuses Cancel; blue focuses the primary. Mark as finished is blue (no data lost) but can't be undone, so it carries the stake too.
   function shortDialog(o) {
     const wrap = h('<div class="nx-impact nx-new"></div>');
-    wrap.appendChild(h(`<p class="nx-consequence">${o.body}</p>`));
-    if (o.excl) wrap.appendChild(h(`<p class="nx-note">${o.excl}</p>`));
+    o.body.forEach((t) => wrap.appendChild(h(`<p class="nx-consequence">${t}</p>`)));
     let extraEl = null;
     if (o.extra) { extraEl = h('<div class="nx-extra"></div>'); o.extra.render(extraEl); wrap.appendChild(extraEl); }
-    if (o.cant) wrap.appendChild(h(`<div class="nx-qnote nx-new"><i class="sh-info" aria-hidden="true"></i><span><b>This can't be undone.</b> ${o.cant}</span></div>`));
     const ctrl = nxDialog({
-      title: o.name, tone: o.danger ? 'danger' : 'primary', icon: NX.IMG('info-circle-blue.svg'), body: wrap, primaryLabel: o.primaryLabel,
-      typeToConfirm: false,
+      title: o.name, tone: o.danger ? 'danger' : 'primary', icon: o.glyph, body: wrap, primaryLabel: o.primaryLabel, ...(o.stake ? { stake: o.stake } : {}),
       onPrimary(c) {
         c.setError(null); c.setBusy(true);
         setTimeout(() => {
           if (!c.el.isConnected) return;
           if (S.result === 'fail') {
             c.setBusy(false);
-            c.setError(`<b>${o.failTitle}</b>Refresh the page.`);
+            c.setError(o.failText);
             c.primaryBtn.focus();
             return;
           }
@@ -281,9 +279,6 @@
         }, window.SP_SD != null ? window.SP_SD : 900);
       },
     });
-    const img = ctrl.el.querySelector('.confirmation-modal-v3--title img');
-    ctrl.el.querySelector('.modal').classList.add('nx-dD');
-    if (img) img.replaceWith(h(`<i class="sh-${o.glyph} sp-title-glyph${o.danger ? ' sp-red' : ''}" aria-hidden="true"></i>`));
     return ctrl;
   }
 
@@ -312,15 +307,15 @@
 
   function openAction(id) {
     const sel = selectedList();
-    const skip = (n, who) => (n > 0 ? `Prospects who are ${who} will be skipped.` : null);
-    const fail = (verb) => `We couldn't ${verb} these prospects because the sequence was deleted.`;
+    const fail = (verb) => `We couldn’t ${verb} these prospects. Try again.`;
     if (id === 'remove') {
       const list = sel; const N = list.length;
       const every = N >= inSeq().length;
       return shortDialog({
         name: 'Remove from sequence', glyph: GLYPH.remove, danger: true, primaryLabel: 'Remove',
-        body: 'Selected prospects stop getting emails from this sequence and their progress is deleted.' + (every ? ' This leaves the sequence empty.' : ''),
-        cant: 'To email them again, add them to the sequence again.', failTitle: fail('remove'),
+        body: ['Selected prospects stop getting emails from this sequence and their progress is deleted.' + (every ? ' This leaves the sequence empty.' : ''),
+          'To email them again, add them to the sequence again.'],
+        failText: fail('remove'),
         onConfirm: () => {
           const set = new Set(list.map((p) => p.id));
           DATA = DATA.filter((p) => !set.has(p.id));
@@ -333,8 +328,8 @@
       const list = sel.filter((p) => p.status !== 'unsubscribed'); const N = list.length;
       return shortDialog({
         name: 'Unsubscribe', glyph: GLYPH.unsubscribe, danger: true, primaryLabel: 'Unsubscribe',
-        body: 'Selected prospects will not get emails from any sequence again.',
-        excl: skip(sel.length - N, 'already unsubscribed'), cant: 'To email them again, remove them from the sequence and add them again.', failTitle: fail('unsubscribe'),
+        body: ['Selected prospects won’t get emails from any sequence again.', 'To email them again, remove them from the sequence and add them again.'],
+        failText: fail('unsubscribe'),
         onConfirm: () => changeStatus(list, 'unsubscribed', { message: `Unsubscribed ${nP(N)}` }, false),
       });
     }
@@ -342,17 +337,16 @@
       const list = sel.filter((p) => p.status !== 'replied'); const N = list.length;
       return shortDialog({
         name: 'Mark as replied', glyph: GLYPH.replied, primaryLabel: 'Mark as replied',
-        body: 'The sequence stops for selected prospects.',
-        excl: skip(sel.length - N, 'already marked as replied'), failTitle: fail('mark as replied'),
+        body: ['The sequence stops for selected prospects.'], failText: fail('mark as replied'),
         onConfirm: () => changeStatus(list, 'replied', { message: `Marked ${nP(N)} as replied`, undone: `Undone. ${nP(N)} ${N === 1 ? 'is' : 'are'} back to ${N === 1 ? 'its' : 'their'} earlier status` }, true),
       });
     }
     if (id === 'finished') {
       const list = sel.filter((p) => p.status !== 'finished'); const N = list.length;
       return shortDialog({
-        name: 'Mark as finished', glyph: GLYPH.finished, primaryLabel: 'Mark as finished',
-        body: 'The sequence stops for selected prospects.',
-        excl: skip(sel.length - N, 'already finished'), cant: 'To bring them back, remove them from the sequence and add them again.', failTitle: fail('mark as finished'),
+        name: 'Mark as finished', glyph: GLYPH.finished, primaryLabel: 'Mark as finished', stake: { text: 'Can’t be undone', kind: 'undo' },
+        body: ['The sequence stops for selected prospects.', 'To bring them back, remove them from the sequence and add them again.'],
+        failText: fail('mark as finished'),
         onConfirm: () => changeStatus(list, 'finished', { message: `Marked ${nP(N)} as finished` }, false),
       });
     }
@@ -360,8 +354,7 @@
       const list = sel.filter((p) => p.status === 'paused'); const N = list.length;
       return shortDialog({
         name: 'Resume', glyph: GLYPH.resume, primaryLabel: 'Resume',
-        body: 'Selected prospects continue from their current step.',
-        excl: skip(sel.length - N, 'not paused'), failTitle: fail('resume'),
+        body: ['Selected prospects continue from their current step.'], failText: fail('resume'),
         onConfirm: () => changeStatus(list, 'active', { message: `Resumed ${nP(N)}` }, false),
       });
     }
@@ -370,8 +363,7 @@
       const ex = pauseExtra();
       const dlg = shortDialog({
         name: 'Pause', glyph: GLYPH.pause, primaryLabel: 'Pause', extra: ex,
-        body: 'Emails to selected prospects stop until the pause ends or you resume them.',
-        excl: skip(sel.length - N, 'not in progress'), failTitle: fail('pause'),
+        body: ['Emails to selected prospects stop until the pause ends or you resume them.'], failText: fail('pause'),
         onConfirm: (days) => changeStatus(list, 'paused', { message: days ? `Paused ${nP(N)} for ${days} ${plural(days, 'day', 'days')}` : `Paused ${nP(N)} until you resume them` }, false),
       });
       ex.ctrl = dlg;

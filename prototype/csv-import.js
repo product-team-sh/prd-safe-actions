@@ -71,7 +71,7 @@
       intro: 'Spec row 15. The dialog fires only for "Update All Fields" and "Overwrite", the two actions that replace values on existing prospects. "Add Missing Fields" and "Skip Existing Prospects" change no existing value, so Import works as today. The import runs as a background job and has no undo.',
       rows: [
         { n: 15, surface: 'CRM > Import CSV (same modal on Sequence > Prospects > Import via CSV)', action: 'Import with "Update All Fields" or "Overwrite"', patterns: 'F',
-          breakdown: 'Existing prospects that change; values cleared by blank cells (its own row); new prospects added. Matched prospects whose values already equal the file are named in a note. The title count (existing prospects that change) comes from the same lookup as the feedforward line under the dropdown.',
+          breakdown: 'Title "Overwrite existing prospects" or "Update existing prospects", one sentence with three counts: existing prospects that get the file\'s values, values cleared by blank cells, new prospects added. Buttons Cancel and "Import and overwrite" / "Import and update". Footer "Can\u2019t be undone", focus on Cancel. No typed word.',
           undo: 'No. The import is a background job ("Prospect import has started successfully…") and changed values are not kept.',
           code: [
             { label: 'conflict-action.ts L10-39 (options; the warning lives only in a hover tooltip)', url: W + 'map-fields/conflict-action.ts#L10-L39' },
@@ -84,10 +84,10 @@
           v3: `saleshandy-app b39fe37 rebuilds the same flow: the action is picked in <a href="${V3}MapFieldsStage/MapFieldsStage.tsx#L84-L103" target="_blank" rel="noopener">MapFieldsStage.tsx L84-103</a> (tooltip only) and Import fires on click in <a href="${V3}ReviewImportStage/ReviewImportStage.tsx#L37-L40" target="_blank" rel="noopener">ReviewImportStage.tsx L37-40</a>. Apply F there too.` },
       ],
       notes: [
-        '<b>Overwrite clears values too.</b> The option text says only "Update All Fields" clears on a blank cell, but the backend writes a blank cell over an existing value for Overwrite as well (links above). The dialog shows "Values cleared by blank cells" for both. Fixing the option text is a separate bug.',
+        '<b>Overwrite clears values too.</b> The option text says only "Update All Fields" clears on a blank cell, but the backend writes a blank cell over an existing value for Overwrite as well (links above). The dialog counts the cleared values for both, which is why both are red. Fixing the option text is a separate bug.',
         'Feedforward under the dropdown: "1,204 of 3,000 rows match existing prospects." Needs a new backend lookup: the browser has the file but not the account\'s prospects. It needs the mapped Email column, so it runs when Map Fields opens and again if Email is re-mapped; it is hidden while Email is unmapped and when the lookup fails.',
-        'The breakdown needs the full mapping and the chosen action (which values differ, which cells are blank), so it is counted when Import is clicked. Dev confirms the lookup can serve 25,000 rows within a few seconds; the dialog opens at once and shows placeholders meanwhile.',
-        'If the match lookup failed, the title drops the count ("Import … and update existing prospects?") and the breakdown shows the load-failure line. Import is still allowed.',
+        'The breakdown needs the full mapping and the chosen action (which values differ, which cells are blank), so it is counted when Import is clicked. Dev confirms the lookup can serve 25,000 rows within a few seconds; the dialog opens at once and shows a placeholder line meanwhile.',
+        'If the match lookup failed, the sentence drops the counts and still says that blank cells clear values. Import is still allowed. If only the count fails to load, the dialog shows "We couldn\u2019t load the details. You can still continue."',
         'Import failure keeps the dialog open with the reason. Today the same failure shows an error notification and the modal stays on Review and Import.',
         'The CRM list behind the modal is a stand-in. "Add Prospects" reopens the modal at Upload file with the file chosen, a prototype shortcut for Add Prospects > Import via CSV.',
       ],
@@ -276,22 +276,18 @@
     const b = BD[a];
     const known = S.match === 'ok';
     const verb = a === 'overwrite' ? 'overwrite' : 'update';
-    const qf = `<span class="ci-nowrap">“${FILE}”</span>`;
-    const title = known ? `Import ${qf} and ${verb} ${fmt(b.change)} existing prospects?` : `Import ${qf} and ${verb} existing prospects?`;
-    const same = MATCH - b.change;
+    // Both "Update all" and "Overwrite" write blank cells over existing values, so neither can be undone: red, no typing.
+    // The single row is a flag for the kit: its sentence replaces the ledger once the counts load.
     return nxImpactDialog({
-      title, tone: 'danger', icon: NX.IMG('info-circle-red.svg'), typeToConfirm: verb, // the word typed is the harm (overwrite, update), not "import"
-      rows: [
-        { key: 'change', label: 'Existing prospects that change', value: b.change },
-        { key: 'cleared', label: 'Values cleared by blank cells', value: b.cleared },
-        { key: 'new', label: 'New prospects added', value: NEW },
-      ],
-      note: same > 0 ? `${fmt(same)} existing ${same === 1 ? 'prospect already matches the file and stays as it is' : 'prospects already match the file and stay as they are'}.` : null,
-      consequence: 'Values in the file replace what these prospects have now, and blank cells clear them. This can\'t be undone.',
-      primaryLabel: known ? `Import and ${verb} ${fmt(b.change)} prospects` : `Import and ${verb} existing prospects`,
+      title: `${verb === 'overwrite' ? 'Overwrite' : 'Update'} existing prospects`, tone: 'danger',
+      rows: [{ key: 'change', label: '', value: 1 }],
+      sentence: known
+        ? `Values in the file replace what ${fmt(b.change)} existing prospects have now, and blank cells clear ${fmt(b.cleared)} values. ${fmt(NEW)} new prospects are added.`
+        : 'Values in the file replace what existing prospects have now, and blank cells clear values. New prospects are added.',
+      primaryLabel: `Import and ${verb}`,
       breakdown: S.breakdown, submit: S.result,
       breakdownDelay: window.CI_BD, submitDelay: window.CI_SD,
-      failMessage: { title: 'We couldn\'t start the import because another import is still running.', body: 'Try again once it finishes. Nothing has changed yet.' },
+      failMessage: { title: 'We couldn’t start the import. Another import is still running.', body: '' },
       onConfirm: () => { closeModal(); nxToast({ message: SUCCESS, delay: 6000 }); },
     });
   }
