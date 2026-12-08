@@ -107,23 +107,23 @@
       { key: 'view', label: 'View', value: S.view, options: [['today', 'Today'], ['proposed', 'Proposed']], onChange: (v) => { S.view = v; render(); } },
     ],
     devNotes: {
-      intro: 'Spec rows 12, 13, 14 and 16. Undo needs the real delete or tag removal to start only after 10 seconds and be cancellable until then. AI runs spend credits, so they get the total-cost dialog (L) and no undo. Dialogs follow direction R: no icon band or close button, one or two plain sentences, a footer note for what cannot be undone or what is short.',
+      intro: 'Spec rows 12, 13, 14 and 16. Breakdown counts come from the backend before the dialog rows fill in; with "Select all" the client cannot count them. Undo needs the real delete, unsubscribe or tag removal to start only after 10 seconds and be cancellable until then. AI runs spend credits, so they get the total-cost dialog (L) and no undo.',
       rows: [
-        { n: 12, surface: 'CRM prospects', action: 'Bulk delete', patterns: 'A B F H', breakdown: 'None. Title "Delete prospects", one sentence "Their activity, replies and notes are deleted.", buttons Cancel and Delete. Blue because the 10-second undo exists; the toast says so, the dialog does not. Focus opens on Delete. On an older plan with 10+ selected, today\'s upsell becomes one muted line under the sentence.', undo: 'Yes, 10 seconds',
+        { n: 12, surface: 'CRM prospects', action: 'Bulk delete', patterns: 'A B F H', breakdown: 'In active sequences (they are removed from them), with replies, with notes. "All" title and "This empties your prospect list." when everyone is selected. On an older plan with 10+ selected, today\'s upsell becomes one muted line under the consequence; the count, breakdown and red button stay first.', undo: 'Yes, 10 seconds',
           code: [{ label: 'bulk-actions.tsx L16-73 (icon-only bar, Delete last, no label)', url: BULK + '#L16-L73' }, { label: 'delete-prospect-modal.tsx L39-48 (no count)', url: MOD + 'delect-prospect-modal/delete-prospect-modal.tsx#L39-L48' }, { label: 'no-need-to-delete-modal.tsx (upsell first, count only in a tooltip)', url: MOD + 'delect-prospect-modal/no-need-to-delete-modal.tsx' }, { label: 'prospect-list-content.tsx L650-676 (upsell modal when 10+ selected on an older plan)', url: PLC + '#L650-L676' }] },
-        { n: 13, surface: 'CRM prospects', action: 'Bulk unsubscribe', patterns: 'A B F', breakdown: 'None. Title "Unsubscribe prospects", one sentence "They won\u2019t get emails from any sequence again.", footer "Can\u2019t be undone", focus opens on Cancel. Red because it cannot be undone. Prospects already unsubscribed are left alone, not mentioned.', undo: 'No',
+        { n: 13, surface: 'CRM prospects', action: 'Bulk unsubscribe', patterns: 'A B F H', breakdown: 'In active sequences (these stop), not in an active sequence. Prospects already unsubscribed are named in a note and left alone.', undo: 'Yes, 10 seconds',
           code: [{ label: 'unsubscribe-prospect-modal.tsx L34-43 (no count)', url: MOD + 'unsubscribe-prospect-modal/unsubscribe-prospect-modal.tsx#L34-L43' }, { label: 'prospect-list-content.tsx L1029-1050 (fires the bulk request)', url: PLC + '#L1029-L1050' }] },
-        { n: 14, surface: 'CRM prospects', action: 'Remove tags', patterns: 'A F H', breakdown: 'None. Title "Remove tags", one sentence that the tags come off the selected prospects and stay in your account, buttons Cancel and Remove. Blue, focus on Remove.', undo: 'Yes, 10 seconds',
+        { n: 14, surface: 'CRM prospects', action: 'Remove tags', patterns: 'A F H', breakdown: 'One row per tag picked: selected prospects that have it. Prospects with none of the picked tags are named in a note.', undo: 'Yes, 10 seconds',
           code: [{ label: 'add-remove-tag.tsx L151-153 ("Apply" fires at once)', url: TAGC + '#L151-L153' }, { label: 'add-remove-tag.tsx L165-187 (removable tags)', url: TAGC + '#L165-L187' }, { label: 'prospect-list-content.tsx L1685-1711 (handleRemoveTag)', url: PLC + '#L1685-L1711' }] },
-        { n: 16, surface: 'CRM > AI column', action: 'Run (new column), run on existing column', patterns: 'L F', breakdown: 'New column: "Run AI column", "This uses about N credits." and no balance line. Not enough credits: footer "N credits short", the primary becomes "Buy credits". No partial run. Existing column: "Replace AI column values", how many values are replaced and how many empty rows get one, then the credit sentence; red with "Can\u2019t be undone" in the footer and focus on Cancel. Not enough credits turns it blue with the shortfall in the footer.', undo: 'No (spends credits)',
+        { n: 16, surface: 'CRM > AI column', action: 'Run (new column), run on existing column', patterns: 'L F', breakdown: 'New column: credits this uses, you have, left after (not enough: shortfall, "Buy credits", partial run). Existing column: values that will be replaced and empty rows that get a value, then the same credit rows, red because replaced values cannot come back.', undo: 'No (spends credits)',
           code: [{ label: 'template-footer.tsx L77-91 (Save menu option runs at once)', url: AIM + 'template-footer.tsx#L77-L91' }, { label: 'template-footer.tsx L170-480 (menu: estimated credits per option, no balance)', url: AIM + 'template-footer.tsx#L170-L480' }, { label: 'override-generated-existing-column.tsx L12-50 (no row count, no credits)', url: AIM + 'override-generated-existing-column.tsx#L12-L50' }] },
       ],
       notes: [
-        'Bulk bar (B): Add to sequence, Tags and Verify emails keep their place; Unsubscribe and Delete move right of a divider. Delete and Unsubscribe sit right of the divider and carry no count. In the dialogs, Unsubscribe is red (cannot be undone); Delete is blue (10-second undo).',
+        'Bulk bar (B): Add to sequence, Tags and Verify emails keep their place; Unsubscribe and Delete move right of a divider. Only Delete and Unsubscribe are red (data is lost, or it cannot be undone); neither carries a count.',
         'Tags stay one control with an Add tags / Remove tags menu, as today. The remove picker is unchanged; "Apply" now opens the impact dialog instead of firing.',
-        'Blue: removing tags loses nothing, and Undo brings them back. Delete is blue for the same reason; Unsubscribe has no undo, so it is red.',
+        'Blue per spec F: removing tags loses nothing, and Undo brings them back.',
         'AI column: the Save menu labels stay as production. Picking any run option opens the cost dialog; "Save & Don\'t Run" stays instant. The drawer here starts at the template detail step; the intro and template list steps are unchanged and not reproduced.',
-        'The 10-second undo needs delete and tag removal to be delayed, cancellable jobs. Today they run as bulk background requests.',
+        'The 10-second undo needs delete, unsubscribe and tag removal to be delayed, cancellable jobs. Today they run as bulk background requests.',
         'Over 25,000: "Select all" selects the first 25,000 and the banner says so (same rule as Sequence > Prospects).',
       ],
     },
@@ -297,12 +297,28 @@
     const l = selectedList();
     const N = l.length;
     const all = everything() && N > 1;
+    const one = N === 1 ? l[0] : null;
+    const s = { seq: l.filter(isActiveSeq).length, rep: l.filter((p) => p.replies).length, notes: l.filter((p) => p.notes).length };
+    const title = one ? `Delete ${esc(one.first + ' ' + one.last)} from your account?` : all ? `Delete all ${nP(N)} from your account?` : `Delete ${nP(N)} from your account?`;
+    const oneSentence = one ? (() => {
+      const bits = [];
+      if (isActiveSeq(one)) bits.push(`is in ${one.seqs.length === 1 ? `“${esc(one.seqs[0])}”` : `${one.seqs.length} active sequences`}, which they leave`);
+      if (one.replies) bits.push('has replied');
+      if (one.notes) bits.push('has notes');
+      return bits.length ? `${esc(one.first)} ${bits.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : `${esc(one.first)} is not in an active sequence and has no replies or notes.`;
+    })() : null;
     const d = nxImpactDialog(dlg({
-      title: N === 1 ? 'Delete prospect' : 'Delete prospects', icon: 'trash',
-      undoable: { n: N, all },
-      consequence: 'Their activity, replies and notes are deleted.',
-      primaryLabel: 'Delete',
-      failMessage: { title: `We couldn’t delete ${N === 1 ? 'this prospect' : 'these prospects'}. Try again.`, body: '' },
+      title, tone: 'danger', undoable: { n: N, all },
+      rows: one ? [{ label: '', value: 1 }] : [
+        { key: 'seq', label: 'In active sequences, removed from them', value: s.seq },
+        { key: 'rep', label: 'With replies', value: s.rep },
+        { key: 'notes', label: 'With notes', value: s.notes },
+      ],
+      sentence: one ? oneSentence : (r) => `${r.value === N ? `All ${fmt(N)}` : `${fmt(r.value)} of them`} ${({ seq: 'are in active sequences and are removed from them', rep: 'have replies', notes: 'have notes' })[r.key]}.`,
+      consequence: `${one ? `${esc(one.first)} is` : 'They are'} deleted with their activity, replies and notes. You can undo this for 10 seconds; after that they are gone for good.${all ? ' This empties your prospect list.' : ''}`,
+      primaryLabel: one ? 'Delete prospect' : all ? `Delete all ${nP(N)}` : `Delete ${nP(N)}`,
+      failMessage: { title: `We couldn't delete ${N === 1 ? 'this prospect' : 'these prospects'} because the request timed out.`, body: 'Nothing was deleted. Try again in a minute.' },
+      ...(one ? { breakdown: 'ok', breakdownDelay: 0 } : {}),
       onConfirm: () => {
         const ids = l.map((p) => p.id);
         ids.forEach((id) => hidden.add(id));
@@ -319,19 +335,37 @@
     return d;
   }
 
-  // Unsubscribe cannot be undone: red, "Can't be undone" in the footer, focus on Cancel.
   function openUnsub() {
-    const l = selectedList().filter((p) => p.status !== 'unsubscribed'); // already-unsubscribed prospects are left alone, not mentioned
+    const sel = selectedList();
+    const l = sel.filter((p) => p.status !== 'unsubscribed');
+    const already = sel.length - l.length;
     const N = l.length;
+    const one = N === 1 ? l[0] : null;
+    const inSeq = l.filter(isActiveSeq).length;
     return nxImpactDialog(dlg({
-      title: N === 1 ? 'Unsubscribe prospect' : 'Unsubscribe prospects', tone: 'danger', icon: 'unavailable',
-      consequence: 'They won’t get emails from any sequence again.',
-      primaryLabel: 'Unsubscribe',
-      failMessage: { title: `We couldn’t unsubscribe ${N === 1 ? 'this prospect' : 'these prospects'}. Try again.`, body: '' },
+      title: one ? `Unsubscribe ${esc(one.first + ' ' + one.last)} from every sequence?` : `Unsubscribe ${nP(N)} from every sequence?`,
+      tone: 'danger', undoable: { n: N, all: everything() && N > 1 }, icon: NX.IMG('unsubscribe-ban.svg'),
+      rows: [
+        { key: 'seq', label: 'In active sequences, which stop', value: inSeq },
+        { key: 'none', label: 'Not in an active sequence', value: N - inSeq },
+      ],
+      sentence: (r) => (one ? (r.key === 'seq' ? `${esc(one.first)} is in an active sequence, which stops.` : `${esc(one.first)} is not in an active sequence.`)
+        : r.key === 'seq' ? `All ${fmt(N)} are in active sequences, which stop.` : `None of them are in an active sequence.`),
+      note: already ? `${nP(already)} ${already === 1 ? 'is' : 'are'} already unsubscribed and ${already === 1 ? 'stays' : 'stay'} as ${already === 1 ? 'it is' : 'they are'}.` : null,
+      consequence: 'No sequence will email them again. You can undo this for 10 seconds.',
+      primaryLabel: one ? 'Unsubscribe prospect' : `Unsubscribe ${nP(N)}`,
+      failMessage: { title: `We couldn't unsubscribe ${N === 1 ? 'this prospect' : 'these prospects'} because the request timed out.`, body: 'Nobody was unsubscribed. Try again in a minute.' },
+      ...(one ? { breakdown: 'ok', breakdownDelay: 0 } : {}),
       onConfirm: () => {
+        const prev = l.map((p) => [p, p.status]);
         l.forEach((p) => { p.status = 'unsubscribed'; });
         clearSel(); render();
-        nxToast({ message: `Unsubscribed ${nP(N)}` });
+        nxUndoToast({
+          message: `Unsubscribed ${nP(N)}`,
+          undoneMessage: `Undone. ${nP(N)} ${N === 1 ? 'is' : 'are'} subscribed again`,
+          onUndo: () => { prev.forEach(([p, st]) => { p.status = st; }); clearSel(); render(); },
+          onCommit: () => {},
+        });
       },
     }));
   }
@@ -349,21 +383,27 @@
 
   function openRemoveTags(tags) {
     const l = selectedList();
+    const N = l.length;
     const ids = new Set(tags.map((t) => t.id));
     const has = (p, t) => p.tags.some((x) => x.id === t.id);
+    const neither = l.filter((p) => !p.tags.some((x) => ids.has(x.id))).length;
     // count only what changes: tags at least one selected prospect has, prospects that have at least one picked tag
     const hit = tags.filter((t) => l.some((p) => has(p, t)));
     const eff = hit.length ? hit : tags;
     const K = eff.length;
-    const M = l.length - l.filter((p) => !p.tags.some((x) => ids.has(x.id))).length;
+    const M = N - neither;
     const who = M === 1 ? l.find((p) => p.tags.some((x) => ids.has(x.id))) || l[0] : null;
+    const tagWord = K === 1 ? `the tag “${esc(eff[0].name)}”` : `${K} tags`;
     const toWord = who ? esc(who.first + ' ' + who.last) : nP(M);
     return nxImpactDialog(dlg({
-      title: K === 1 ? 'Remove tag' : 'Remove tags', icon: 'math-minus',
-      undoable: { n: l.length, all: false },
-      consequence: `${K === 1 ? 'The tag comes' : 'The tags come'} off the selected prospects. ${K === 1 ? 'The tag itself stays.' : 'The tags themselves stay.'}`,
-      primaryLabel: 'Remove',
-      failMessage: { title: `We couldn’t remove ${K === 1 ? 'this tag' : 'these tags'}. Try again.`, body: '' },
+      title: `Remove ${tagWord} from ${toWord}?`,
+      tone: 'primary',
+      rows: eff.slice(0, 4).map((t) => ({ key: t.id, label: `Have “${esc(t.name)}”`, value: l.filter((p) => has(p, t)).length })),
+      sentence: (r) => (r.value === M ? `All ${fmt(M)} have it.` : `${fmt(r.value)} of them ${r.value === 1 ? 'has' : 'have'} it.`),
+      note: neither ? `${nP(neither)} ${neither === 1 ? 'has' : 'have'} none of these tags and ${neither === 1 ? 'stays' : 'stay'} as ${neither === 1 ? 'it is' : 'they are'}.` : null,
+      consequence: 'The tags come off these prospects only; the tags themselves stay. You can undo this for 10 seconds.',
+      primaryLabel: `Remove ${K === 1 ? 'tag' : `${K} tags`}${M > 1 ? ` from ${nP(M)}` : ''}`,
+      failMessage: { title: 'We couldn\'t remove these tags because the request timed out.', body: 'No tags were removed. Try again in a minute.' },
       onConfirm: () => {
         const prev = l.map((p) => [p, p.tags.slice()]);
         l.forEach((p) => { p.tags = p.tags.filter((x) => !ids.has(x.id)); });
@@ -434,63 +474,72 @@
     const N = selCount();
     const have = HAVE();
     return nxCostDialog({
-      title: 'Verify emails', icon: 'shield-check',
+      title: `Verify emails for ${nP(N)}?`,
       items: [{ label: 'Credits this uses', credits: N }],
       have,
       primaryLabel: `Verify ${fmt(N)} ${plural(N, 'email', 'emails')}`,
-      partial: null, // dropped with R: short credits = footer shortfall + Buy credits only
+      partial: have > 0 ? { label: `Verify ${fmt(have)} emails`, onConfirm: () => { clearSel(); render(); nxToast({ message: `Verifying ${fmt(have)} emails. This is a prototype: nothing is checked.`, variant: 'info', delay: 4000 }); } } : null,
       onBuy: () => nxToast({ message: 'Opens Billing > Email Verifier credits (not part of this prototype)' }),
       submit: S.result, submitDelay: window.CRM_SD,
-      failMessage: { title: 'We couldn’t verify these emails. No credits were used.', body: '' },
+      failMessage: { title: 'No credits were used.', body: 'The check did not start because the request timed out. Try again.' },
       onConfirm: () => { clearSel(); render(); nxToast({ message: `Verifying ${fmt(N)} ${plural(N, 'email', 'emails')}. This is a prototype: nothing is checked.`, variant: 'info', delay: 4000 }); },
     });
   }
 
-  // L: total cost before any spend (a spend: blue, focus on the primary, no balance line)
+  // L: total cost before any spend
   function openCost(rowsList) {
     const N = rowsList.length;
     const have = HAVE();
     return nxCostDialog({
-      title: 'Run AI column',
+      title: `Run ${QAI} on ${nR(N)}?`,
       items: [{ label: 'Credits this uses', credits: N * PER_ROW }],
       have,
       estimate: true, // the credit line says "about"
       primaryLabel: `Run on ${nR(N)}`,
-      partial: null, // dropped with R
+      partial: { label: `Run on ${nR(Math.floor(have / PER_ROW))}`, onConfirm: () => startRun(rowsList.slice(0, Math.floor(have / PER_ROW))) },
       onBuy: () => nxToast({ message: 'Opens Billing > AI credits (not part of this prototype)' }),
       submit: S.result, submitDelay: window.CRM_SD,
-      failMessage: { title: 'We couldn’t start the run. No credits were used.', body: '' },
+      failMessage: { title: 'No credits were used.', body: 'The run did not start because the request timed out. Try again.' },
       onConfirm: () => startRun(rowsList),
     });
   }
 
-  // F + L: overwrite an existing column. Replaced values cannot come back, so red with "Can't be undone" in the footer;
-  // when credits fall short the footer says so instead and the primary becomes Buy credits (blue, focus on it).
+  // F + L: overwrite an existing column. Page-local: nxCostDialog has no breakdown rows, so this composes nxDialog.
   function openOverwrite(op, rowsList) {
     const N = rowsList.length;
     const have = HAVE();
     const uses = N * PER_ROW;
     const short = Math.max(0, uses - have);
     const replaced = rowsList.filter((p) => p.opener).length;
-    const empty = N - replaced;
-    const body = h(`<div class="nx-impact nx-new nx-cost"><p class="nx-sentence">${fmt(replaced)} ${plural(replaced, 'value is', 'values are')} replaced with new ones from the latest prompt.${empty ? ` ${fmt(empty)} empty ${plural(empty, 'row gets', 'rows get')} a value.` : ''}</p><p class="nx-cost-one">This uses <b>about ${fmt(uses)} ${plural(uses, 'credit', 'credits')}</b>.</p></div>`);
+    const body = h('<div class="nx-impact nx-new"><div class="nx-breakdown" aria-live="polite"></div><dl class="nx-rows crm-credit-rows"></dl><p class="nx-consequence"></p></div>');
+    const bd = body.querySelector('.nx-breakdown');
+    bd.innerHTML = '<dl class="nx-rows" aria-busy="true" aria-label="Counting"><div class="nx-row"><dt><span class="react-loading-skeleton nx-skel-l"></span></dt><dd><span class="react-loading-skeleton"></span></dd></div><div class="nx-row"><dt><span class="react-loading-skeleton nx-skel-l"></span></dt><dd><span class="react-loading-skeleton"></span></dd></div></dl>';
+    // same spend lines as nxCostDialog: one sentence for the cost, one for the balance
+    body.querySelector('.crm-credit-rows').outerHTML = `<div class="nx-cost" style="display: contents;"><p class="nx-cost-line">This uses <b>${fmt(uses)} ${plural(uses, 'credit', 'credits')}</b>.</p><p class="nx-balance">You have ${fmt(have)} ${plural(have, 'credit', 'credits')}. ${short ? `<b class="nx-cost-short">${fmt(short)} short.</b>` : `<b>${fmt(have - uses)}</b> left after this.`}</p></div>`;
+    body.querySelector('.nx-consequence').textContent = 'Current values in this column are replaced with new ones from the latest prompt. This can\'t be undone.';
     const run = (rows) => (c) => {
       c.setError(null); c.setBusy(true);
       setTimeout(() => {
         if (!c.el.isConnected) return;
-        if (S.result === 'fail') { c.setBusy(false); c.setError('<b>We couldn’t replace the values. No credits were used.</b>'); return; }
+        if (S.result === 'fail') { c.setBusy(false); c.setError('<b>No values were replaced and no credits were used.</b>The run did not start because the request timed out. Try again.'); return; }
         c.close('done'); startRun(rows);
       }, window.CRM_SD != null ? window.CRM_SD : 900);
     };
     const partialN = Math.floor(have / PER_ROW);
     const ctrl = nxDialog({
-      title: 'Replace AI column values', tone: short ? 'primary' : 'danger',
-      body, primaryLabel: short ? 'Buy credits' : 'Replace values',
-      stake: short ? { text: `${fmt(short)} ${plural(short, 'credit', 'credits')} short`, kind: 'short' } : undefined,
-      initialFocus: short ? 'primary' : 'cancel',
-      secondary: null, // partial replace dropped with R
+      title: `Replace ${QAI} on ${nR(N)}?`, tone: short ? 'primary' : 'danger', icon: NX.IMG('info-circle-red.svg'),
+      body, primaryLabel: short ? 'Buy credits' : `Replace ${nR(N)}`,
+      secondary: short ? { label: `Replace ${nR(partialN)}`, onClick: run(rowsList.slice(0, partialN)) } : null,
       onPrimary: short ? (c) => { c.close('done'); nxToast({ message: 'Opens Billing > AI credits (not part of this prototype)' }); } : run(rowsList),
     });
+    if (short) { ctrl.secondaryBtn.classList.add('crm-danger-secondary'); }
+    const delay = window.CRM_BD != null ? window.CRM_BD : S.breakdown === 'slow' ? 2000 : S.breakdown === 'fail' ? 1200 : 500;
+    setTimeout(() => {
+      if (!ctrl.el.isConnected) return;
+      if (S.breakdown === 'fail') bd.innerHTML = `<p class="nx-loadfail"><img src="${NX.IMG('info-circle-blue.svg')}" alt="">We couldn't load the details. You can still continue.</p>`;
+      else bd.innerHTML = NX.renderRows([{ label: 'Values that will be replaced', value: replaced }, { label: 'Empty rows that get a value', value: N - replaced }],
+        (r) => (r.label.startsWith('Values') ? `All ${fmt(N)} rows have a value, which is replaced.` : `All ${fmt(N)} rows are empty and get a value.`));
+    }, delay);
     return { el: ctrl.el, ctrl, confirm: () => ctrl.confirm(), close: () => ctrl.close('cancel') };
   }
 

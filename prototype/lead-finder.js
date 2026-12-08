@@ -109,21 +109,21 @@
     devNotes: {
       intro: 'Spec rows 21 to 25. Credit totals are count x per-lead rate, known before the dialog opens, so L dialogs have no counting state. Remove from list is the only action here with undo; spends never get undo.',
       rows: [
-        { n: 21, surface: 'Lead Finder > People (Total, New)', action: 'Bulk View Work Email, View Phone', patterns: 'A L', breakdown: 'A receipt: credits for work emails, credits for phone numbers (View Phone reveals email + phone, 7 per lead), total last. No count × rate: the count is already in the title. One cost alone is a sentence. No balance line (the balance is on the page). Title "Reveal emails and phones" (or "Reveal work emails" alone), button "Reveal 10 leads", focus opens on the button. The optional tag field sits under the receipt: Enter adds a chip and never submits. Short on credits: no tag field, footer "N credits short" in red, button "Buy credits". No "already revealed cost nothing" line. Today\'s tag picker is kept inside the dialog.', undo: 'No (spend)',
+        { n: 21, surface: 'Lead Finder > People (Total, New)', action: 'Bulk View Work Email, View Phone', patterns: 'A L', breakdown: 'A receipt: credits for work emails, credits for phone numbers (View Phone reveals email + phone, 7 per lead), total last. No count × rate: the count is already in the title. One cost alone is a sentence. Under it one balance line: "You have 4,820 credits. 3,070 left after this.", or "60 short." in red. Partial run spends what is there. Today\'s tag picker is kept inside the dialog.', undo: 'No (spend)',
           code: [{ label: 'v2-lead-header.tsx L636-666 (View Work Email, View Phone)', url: V2 + 'header/v2-lead-header.tsx#L636-L666' }, { label: 'useBulkReveal.ts L134-184 (per-lead costs, check only)', url: V2 + 'hooks/useBulkReveal.ts#L134-L184' }, { label: 'bulk-reveal-tag-modal.tsx L52-58 (count, no credit total)', url: V2 + 'modal/bulk-reveal-tag-modal/bulk-reveal-tag-modal.tsx#L52-L58' }, { label: 'credit-not-available-modal.tsx (per-lead price only)', url: V2 + 'modal/credit-not-available-modal/credit-not-available-modal.tsx' }] },
-        { n: 22, surface: 'Lead Finder > People (Total, New)', action: 'Save to List, Add to Sequence with reveal', patterns: 'L', breakdown: 'Titles "Save to list" and "Add to sequence". Same receipt as row 21 (one row per type when Email + Phone is on; one cost is a sentence) and the same short-credits footer, with one sentence naming the list or sequence. Saved tab spends nothing and skips the cost step.', undo: 'No (spend)',
+        { n: 22, surface: 'Lead Finder > People (Total, New)', action: 'Save to List, Add to Sequence with reveal', patterns: 'L', breakdown: 'Same receipt and balance line as row 21 (one row per type when Email + Phone is on). Saved tab spends nothing and skips the cost step.', undo: 'No (spend)',
           code: [{ label: 'add-to-list-dropdown.tsx L527-616 (per-unit chip, no total)', url: V2 + 'add-to-list-dropdown/add-to-list-dropdown.tsx#L527-L616' }, { label: 'add-to-sequence-reveal-modal.tsx L41-74 (per-unit chip)', url: V2 + 'modal/add-to-sequence-reveal-modal/add-to-sequence-reveal-modal.tsx#L41-L74' }] },
-        { n: 23, surface: 'Lead Finder > People > Saved', action: 'Remove From List', patterns: 'A F H', breakdown: 'Title "Remove from list", blue (undo exists), no footer line, no undo sentence (the toast carries it). One sentence names the list, says the leads stay in Saved, and how many are also in other lists. Several lists picked: one row per list. "This empties the list." when every lead in it is selected.', undo: 'Yes, 10 seconds',
+        { n: 23, surface: 'Lead Finder > People > Saved', action: 'Remove From List', patterns: 'A F H', breakdown: 'List named in the title. Rows: also in other lists, only in this list. Several lists picked: one row per list. "This empties the list." when every lead in it is selected.', undo: 'Yes, 10 seconds',
           code: [{ label: 'v2-lead-header.tsx L618-633 (button)', url: V2 + 'header/v2-lead-header.tsx#L618-L633' }, { label: 'remove-from-list-modal.tsx L49-70 (no count, "Apply")', url: V2 + 'remove-from-list-modal/remove-from-list-modal.tsx#L49-L70' }] },
-        { n: 24, surface: 'Lead Finder > filters', action: 'Delete saved filter', patterns: 'F', breakdown: 'Title "Delete saved filter", red, button "Delete", footer "Can\'t be undone", focus on Cancel. No typed word. The filter is named in the one sentence. No lookup, no counting state.', undo: 'No',
+        { n: 24, surface: 'Lead Finder > filters', action: 'Delete saved filter', patterns: 'F', breakdown: 'Single item: the filter is named in the title. No lookup, no counting state.', undo: 'No',
           code: [{ label: 'save-filter-modal.tsx L72-78, L189-195 ("Are you sure, you want to continue?")', url: V2 + 'modal/save-filter-modal/save-filter-modal.tsx#L72-L78' }, { label: 'saved-filter.tsx (trash per row in the popover)', url: V2 + 'filter/saved-filter/saved-filter.tsx' }] },
-        { n: 25, surface: 'Email Verifier', action: 'Verify', patterns: 'L', breakdown: 'Title "Verify emails", one sentence "This uses 1,200 credits.", button "Verify 1,200 emails", no balance line. Short: footer "N credits short", button "Buy credits". No "verify the first N" option.', undo: 'No (spend)',
+        { n: 25, surface: 'Email Verifier', action: 'Verify', patterns: 'L', breakdown: 'Emails, credits this uses, you have, left after. Not enough: Buy credits, or verify the first N.', undo: 'No (spend)',
           code: [{ label: 'email-input-and-file-upload.tsx L87-101 (spends and clears the input at once)', url: C + 'email-verifier/email-verifier-input-and-file-upload/email-input-and-file-upload.tsx#L87-L101' }, { label: 'emails-and-domains-input.tsx (credit message)', url: C + 'settings/components/do-not-contact/components/do-not-contact-list-details/components/do-not-contact-list-details-input/emails-and-domains-input.tsx' }] },
       ],
       notes: [
         'Credits are counted for every selected lead not yet revealed for that type. Today the client checks every selected lead (useBulkReveal comment); whether the backend charges again for a lead already revealed is for dev to confirm.',
         'The tag picker from today\'s "Add Tag" modal moves into the cost dialog as an optional field, so a bulk reveal is one dialog, not two.',
-        'Not enough credits: "Buy credits" is the only primary and the footer says how many credits are short. The earlier "reveal only what I can afford" option is dropped (R has none), so no backend support for partial runs is needed.',
+        'Not enough credits: "Buy credits" is the primary; the secondary spends only what is there ("Reveal 190 emails"). Partial runs need the backend to accept a count.',
         'Remove from list goes straight to the dialog when the Saved view is filtered to one list; otherwise today\'s list picker comes first and its button reads "Continue".',
         'Email Verifier keeps the pasted emails until the request succeeds. Today they are cleared on click, before the result is known, and a failure loses them.',
         'To confirm with dev: whether Email Verifier charges for every email whatever the result, and whether Add to Sequence with reveal skips leads with no email found. Both would earn a line in the dialog; neither is stated until confirmed. Also confirm that leads removed from a list stay in Saved with their details: the Remove dialog says so.',
@@ -237,28 +237,15 @@
     if (wireFn) wireFn(m, close);
     return { el: m, close };
   }
-  // the kit's cost dialog plus the optional tag field (production: Enter turns the text into a tag, it never submits).
-  // No tag field when credits are short (R S5b).
+  // the kit's cost dialog with page extras placed before the consequence (tag picker, note)
   function costDialog(o) {
     const d = nxCostDialog(common(o));
     const imp = d.ctrl.body.querySelector('.nx-impact');
-    if (o.tagField && !d.short) {
-      const f = NX.h('<div class="nx-field"><label for="lf-tag">Tag these leads (optional)</label><input type="text" id="lf-tag" placeholder="Enter a tag" autocomplete="off" spellcheck="false"><ul class="lf-tags" aria-label="Tags added"></ul></div>');
-      imp.appendChild(f);
-      const input = f.querySelector('input');
-      const list = f.querySelector('.lf-tags');
-      const tags = [];
-      input.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault(); e.stopPropagation();
-        const v = input.value.trim();
-        input.value = '';
-        if (!v || tags.includes(v)) return;
-        tags.push(v);
-        const li = NX.h(`<li><span>${esc(v)}</span><button type="button" aria-label="Remove tag ${esc(v)}"><i class="sh-cross" aria-hidden="true"></i></button></li>`);
-        li.querySelector('button').addEventListener('click', () => { tags.splice(tags.indexOf(v), 1); li.remove(); input.focus(); });
-        list.appendChild(li);
-      });
+    const cons = imp.querySelector('.nx-consequence');
+    if (o.note) imp.insertBefore(NX.h(`<p class="nx-note">${o.note}</p>`), cons);
+    if (o.tagField) {
+      const f = NX.h('<div class="nx-field"><label for="lf-tag">Tag these leads to find them later (optional)</label><input type="text" id="lf-tag" placeholder="Enter a tag" autocomplete="off"></div>');
+      imp.insertBefore(f, cons);
     }
     return d;
   }
@@ -277,6 +264,7 @@
     const N = p.list.length;
     const have = creditsLF();
     const per = kind === 'phone' ? COST.email + COST.phone : COST.email;
+    const fit = Math.floor(have / per);
     const what = kind === 'phone' ? 'emails and phones' : 'emails';
     const doReveal = (count) => () => {
       const target = p.list.filter((l) => !l.email || (kind === 'phone' && !l.phone)).slice(0, count);
@@ -285,12 +273,14 @@
       nxToast({ message: `Revealing ${what} for ${nL(target.length)}. We will let you know when it is done.`, delay: 4000 });
     };
     return costDialog({
-      title: kind === 'phone' ? 'Reveal emails and phones' : 'Reveal work emails',
+      title: kind === 'phone' ? `Reveal work emails and phones for ${nL(N)}?` : `Reveal work emails for ${nL(N)}?`,
       items: p.items, have,
+      note: p.already > 0 ? `${nL(p.already)} already ${p.already === 1 ? 'has' : 'have'} ${kind === 'phone' ? 'these details' : 'a work email'} and cost nothing.` : null,
       tagField: true,
-      primaryLabel: `Reveal ${fmt(Math.max(p.needEmail, p.needPhone))} ${plural(Math.max(p.needEmail, p.needPhone), 'lead', 'leads')}`,
+      primaryLabel: `Reveal ${fmt(Math.max(p.needEmail, p.needPhone))} ${what}`,
+      partial: fit > 0 ? { label: `Reveal ${fmt(fit)} ${what}`, onConfirm: doReveal(fit) } : null,
       onBuy: () => nxToast({ message: 'Opens Billing > Lead Finder credits. Not part of this prototype' }),
-      failMessage: { title: "We couldn't start the reveal and no credits were used. Try again.", body: '' },
+      failMessage: { title: 'No credits were used.', body: 'The reveal did not start because we could not reach the server. Try again.' },
       onConfirm: doReveal(Infinity),
     });
   }
@@ -355,14 +345,15 @@
     const needP = phone ? list.filter((l) => !l.phone).length : 0;
     const where = names.length === 1 ? `“${esc(names[0])}”` : `${names.length} lists`;
     const have = creditsLF();
+    const fit = Math.floor(have / (phone ? 7 : 1));
     const go = (count) => () => { const t = list.slice(0, count); clearSel(); revealRows(t.filter((l) => !l.email), phone); nxToast({ message: `Saving ${nL(t.length)} to ${where}. Their ${phone ? 'emails and phones are' : 'emails are'} being revealed.`, delay: 4000 }); };
     return costDialog({
-      title: 'Save to list',
+      title: `Reveal ${phone ? 'emails and phones' : 'work emails'} for ${nL(N)} and save them to ${where}?`,
       items: phone ? [{ name: 'Work emails', qty: needE, rate: 1, credits: needE }, { name: 'Phone numbers', qty: needP, rate: 6, credits: needP * 6 }] : [{ label: 'Credits this uses', credits: needE }],
       have, primaryLabel: `Save ${nL(N)}`,
-      consequence: `Their ${phone ? 'emails and phones are' : 'emails are'} revealed, then they are saved to ${where}.`,
+      partial: fit > 0 ? { label: `Save ${nL(fit)}`, onConfirm: go(fit) } : null,
       onBuy: () => nxToast({ message: 'Opens Billing > Lead Finder credits. Not part of this prototype' }),
-      failMessage: { title: "We couldn't save these leads and no credits were used. Try again.", body: '' },
+      failMessage: { title: 'No credits were used and nothing was saved.', body: 'We could not reach the server. Try again.' },
       onConfirm: go(Infinity),
     });
   }
@@ -393,22 +384,21 @@
     const needE = list.filter((l) => !l.email).length;
     const needP = phone ? list.filter((l) => !l.phone).length : 0;
     const have = creditsLF();
+    const fit = Math.floor(have / (phone ? 7 : 1));
     const go = (count) => () => { const t = list.slice(0, count); clearSel(); revealRows(t, phone); nxToast({ message: `Adding ${nL(t.length)} to “${SEQ}” as their emails are revealed.`, delay: 4000 }); };
     return costDialog({
-      title: 'Add to sequence',
+      title: `Reveal ${phone ? 'emails and phones' : 'work emails'} for ${nL(N)} and add them to “${SEQ}”?`,
       items: phone ? [{ name: 'Work emails', qty: needE, rate: 1, credits: needE }, { name: 'Phone numbers', qty: needP, rate: 6, credits: needP * 6 }] : [{ label: 'Credits this uses', credits: needE }],
       have, primaryLabel: `Add ${nL(N)}`,
-      consequence: `They are added to “${SEQ}” at Step 1 once their ${phone ? 'emails and phones are' : 'emails are'} revealed.`,
+      consequence: 'They start at Step 1 of the sequence.',
+      partial: fit > 0 ? { label: `Add ${nL(fit)}`, onConfirm: go(fit) } : null,
       onBuy: () => nxToast({ message: 'Opens Billing > Lead Finder credits. Not part of this prototype' }),
-      failMessage: { title: "We couldn't add these leads and no credits were used. Try again.", body: '' },
+      failMessage: { title: 'No credits were used and no one was added.', body: 'We could not reach the server. Try again.' },
       onConfirm: go(Infinity),
     });
   }
 
   /* ───────── 23: Remove from list (A F H) ───────── */
-  // the Remove From List bar glyph (ICON.removeList in the markup), as a mask for the dialog icon
-  const LF_REMOVE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 8h-14M5 12h7M12 16h-7M16 14l4 4M20 14l-4 4"/></svg>').replace(/'/g, '%27');
-
   function listsOfSelection() {
     const sel = selList();
     const names = [...new Set(sel.flatMap((l) => l.lists))];
@@ -449,20 +439,20 @@
     const one = names.length === 1;
     const listSize = (n) => SAVED.filter((l) => !hidden.has(l.id) && l.lists.includes(n)).length;
     const empties = one && N === listSize(names[0]);
+    const single = N === 1 ? `${sel[0].first} ${sel[0].last}` : null;
     const where = one ? `“${esc(names[0])}”` : `${names.length} lists`;
+    const title = single ? `Remove ${esc(single)} from ${where}?` : empties && N > 1 ? `Remove all ${nL(N)} from ${where}?` : `Remove ${nL(N)} from ${where}?`;
     const others = sel.filter((l) => l.lists.some((n) => !names.includes(n))).length;
-    // R S9: the list moves from the title into one sentence; the toast carries the undo, so no undo sentence
-    const facts = others === N ? `${N === 1 ? 'This lead is' : 'All are'} also in other lists, where they stay.` : others === 0 ? '' : `${fmt(others)} ${others === 1 ? 'is' : 'are'} also in other lists, where they stay.`;
     const rows = one
-      ? [{ label: 'x', value: 1, text: `${N === 1 ? 'This lead leaves' : 'These leads leave'} ${where} and ${N === 1 ? 'stays' : 'stay'} in Saved with their contact details.${facts ? ' ' + facts : ''}${empties ? ' This empties the list.' : ''}` }]
+      ? [{ label: 'Also in other lists, where they stay', value: others }, { label: 'Only in this list', value: N - others }]
       : names.map((n) => ({ label: `In “${esc(n)}”`, value: sel.filter((l) => l.lists.includes(n)).length }));
     return nxImpactDialog({
-      title: 'Remove from list', undoable: true, icon: LF_REMOVE_ICON, rows,
-      sentence: (r) => r.text,
-      consequence: one ? '' : 'They leave these lists and stay in Saved with their contact details.',
-      primaryLabel: N === 1 ? 'Remove lead' : `Remove ${nL(N)}`,
+      title, tone: 'primary', icon: NX.IMG('info-circle-blue.svg'), rows,
+      sentence: (r) => (N === 1 ? `${esc(sel[0].first)} is ${others ? 'also in other lists, where they stay' : 'only in this list'}.` : r.value === N ? (others ? `All ${fmt(N)} are also in other lists, where they stay.` : `None of them are in any other list.`) : ''),
+      consequence: `They leave ${one ? 'this list' : 'these lists'} and stay in Saved with their contact details. You can undo this for 10 seconds.${empties ? ' This empties the list.' : ''}`,
+      primaryLabel: single ? 'Remove lead' : empties && N > 1 ? `Remove all ${nL(N)}` : `Remove ${nL(N)}`,
       breakdown: S.breakdown, submit: S.result, breakdownDelay: window.LF_BD, submitDelay: window.LF_SD,
-      failMessage: { title: `We couldn't remove ${N === 1 ? 'this lead' : 'these leads'}. Refresh the page and try again.`, body: '' },
+      failMessage: { title: `We couldn't remove ${N === 1 ? 'this lead' : 'these leads'} because ${one ? 'the list was' : 'a list was'} deleted by a teammate.`, body: 'Refresh the page to see your current lists.' },
       onConfirm: () => {
         const before = sel.map((l) => [l, l.lists.slice()]);
         sel.forEach((l) => { l.lists = l.lists.filter((n) => !names.includes(n)); });
@@ -503,10 +493,10 @@
       }));
     }
     return nxImpactDialog({
-      title: 'Delete saved filter', tone: 'danger', icon: 'trash',
-      consequence: `“${esc(f.name)}” is deleted. Your leads, lists and current search are not affected.`,
-      primaryLabel: 'Delete', submit: S.result, submitDelay: window.LF_SD,
-      failMessage: { title: "We couldn't delete this filter. Try again.", body: '' },
+      title: `Delete the saved filter “${esc(f.name)}”?`, tone: 'danger',
+      consequence: 'Your leads, lists and current search are not affected. This can\'t be undone.',
+      primaryLabel: 'Delete filter', submit: S.result, submitDelay: window.LF_SD,
+      failMessage: { title: `We couldn't delete “${esc(f.name)}” because the server did not respond.`, body: 'Try again in a minute.' },
       onConfirm: () => { SAVED_FILTERS.splice(SAVED_FILTERS.indexOf(f), 1); nxToast({ message: `Deleted the saved filter “${esc(f.name)}”` }); },
     });
   }
@@ -533,11 +523,12 @@
       nxToast({ message: `Verifying ${fmt(count)} ${plural(count, 'email', 'emails')}. Results appear below as each one is checked.`, delay: 4000 });
     };
     costDialog({
-      title: 'Verify emails',
+      title: `Verify ${fmt(n)} ${plural(n, 'email', 'emails')}?`,
       items: [{ label: 'Credits this uses', credits: n }], have,
       primaryLabel: `Verify ${fmt(n)} ${plural(n, 'email', 'emails')}`,
+      partial: have > 0 ? { label: `Verify ${fmt(have)} emails`, onConfirm: done(have) } : null,
       onBuy: () => nxToast({ message: 'Opens Billing > Email Verifier credits. Not part of this prototype' }),
-      failMessage: { title: "We couldn't start the check and no credits were used. Your emails are still in the box. Try again.", body: '' },
+      failMessage: { title: 'No credits were used.', body: 'We could not start the check. Your emails are still in the box; try again.' },
       onConfirm: done(n),
     });
   }

@@ -99,7 +99,7 @@
       intro: 'Spec row 11, plus bulk Retry on the Failed tab. Breakdown counts come from the backend before the dialog opens; the client cannot count them for "Select all". Undo needs the skip to start only after 10 seconds and be cancellable until then. Today the single-task skip already calls an undo endpoint (sendGetUndoTasksRequest); bulk has none.',
       rows: [
         { n: 11, surface: 'Tasks (Due Today, Upcoming, Overdue, Failed)', action: 'Bulk skip, up to 25,000', patterns: 'A B F H', undo: 'Yes, 10 seconds',
-          breakdown: 'Dialog design R. Title "Skip tasks" ("Skip task" for one), buttons Cancel / Skip, blue, no stake. Body: each prospect moves on to their next step; when some tasks are the last step of their sequence, one more sentence says those prospects finish it. One task: the prospect and sequence named in one sentence. No counts by type and no undo sentence (the toast carries it). Icon is the Skip glyph of the bar.',
+          breakdown: 'Tasks by type (Call, LinkedIn, Manual email; zero rows hidden). Where the prospects go is said in the consequence, not as a row. A note under the rows counts tasks that are the last step of their sequence (those prospects finish the sequence instead). Title names the tab: "Skip 36 tasks due today?", "Skip all 1,120 tasks due today?", "Skip 8 failed tasks?".',
           code: [
             { label: 'tasks-content.tsx L2303-2345 (fixed title "Skip task", "No" / "Skip Anyway")', url: C + 'tasks-content.tsx#L2303-L2345' },
             { label: 'tasks-content.tsx L2058-2066 (copy, no count)', url: C + 'tasks-content.tsx#L2058-L2066' },
@@ -108,7 +108,7 @@
           ],
           v3: `saleshandy-app b39fe37 has icon-only toolbar buttons with no handlers yet, and the skip icon is labelled "snooze": <a href="${V3}#L50-L52" target="_blank" rel="noopener">TasksToolbar.tsx L50-52</a>. Build B, F and H in from the start.` },
         { n: '11b', surface: 'Tasks > Failed', action: 'Bulk retry (failed LinkedIn automation)', patterns: 'F', undo: 'No (re-runs an external automation)',
-          breakdown: 'Title "Retry tasks", buttons Cancel / Retry, blue: nothing is lost. Body: the automation runs again; when some need a fix first (missing field, invalid LinkedIn URL) it says how many and that they fail again until corrected.',
+          breakdown: 'Tasks that will run again now, and tasks that need a fix first (Missing Required Field, Invalid LinkedIn URL) and will fail again. Blue: nothing is lost.',
           code: [{ label: 'bulk-retry-modal.tsx (no count, "Retry")', url: C + 'components/bulk-retry-modal/bulk-retry-modal.tsx' }, { label: 'tasks-content.tsx L932-960 (handleBulkRetry)', url: C + 'tasks-content.tsx#L932-L960' }] },
         { n: '11c', surface: 'Tasks, row hover', action: 'Single Skip / Complete', patterns: 'H', undo: 'Yes, 10 seconds (was 5)',
           breakdown: 'None: no dialog, as today. (One task selected and Skip on the bar opens the F dialog naming the task: F always from the bar.)',
@@ -247,32 +247,40 @@
     const list = selectedList();
     return openSkip(list); // F always from the bar, including a selection of one
   }
-  // the dialog icon is the glyph of the bar control that was pressed (rule 2); tasks.html draws these as masks on --tk-ic
-  const barIcon = (id) => {
-    const i = root.querySelector(`.tk-bar .nx-act[data-id="${id}"] i`);
-    const v = i ? getComputedStyle(i).getPropertyValue('--tk-ic').trim() : '';
-    const m = v.match(/^url\(["']?(.*?)["']?\)$/);
-    return m ? m[1] : null;
-  };
   function openSkip(list) {
     const N = list.length;
     const s = stats(list);
+    const all = isEverything();
     const failed = S.tab === 'failed';
-    // calm and short: where the prospects go, then only the last-step exception. Undo sentence is the toast's (P3).
-    const text = N === 1 ? oneTask(list[0], failed).sentence
-      : `Each prospect moves on to their next step.${s.last ? ` ${fmt(s.last)} of these ${s.last === 1 ? 'is the last step in its sequence, so that prospect finishes it' : 'are the last step in their sequence, so those prospects finish it'} instead.` : ''}`;
+    const title = failed ? `Skip ${all ? 'all ' : ''}${fmt(N)} failed tasks?` : `Skip ${all ? 'all ' : ''}${nT(N)} due today?`;
+    const kind = { call: ['call task', 'call tasks'], linkedin: ['LinkedIn task', 'LinkedIn tasks'], email: ['manual email task', 'manual email tasks'] };
     return nxImpactDialog(dlg({
-      title: N === 1 ? 'Skip task' : 'Skip tasks', undoable: { n: N }, icon: barIcon('skip'),
-      rows: [{ key: 'all', label: '', value: 1 }], sentence: () => text, breakdown: 'ok', breakdownDelay: 0,
-      primaryLabel: 'Skip',
-      failMessage: { title: "We couldn't skip these tasks because some were completed or reassigned while this was open. Refresh the page and select them again.", body: '' },
-      onConfirm: () => leave(list, 'skip', N === 1 ? { message: `Skipped “${esc(list[0].title)}” for ${esc(`${list[0].first} ${list[0].last}`)}`, undone: 'Undone. The task is back' } : { message: failed ? `Skipped ${fmt(N)} failed tasks` : `Skipped ${nT(N)} due today`, undone: `Undone. ${nT(N)} are back` }),
+      title, tone: 'primary',
+      rows: [
+        { key: 'call', label: 'Call tasks', value: s.call },
+        { key: 'linkedin', label: 'LinkedIn tasks', value: s.linkedin },
+        { key: 'email', label: 'Manual email tasks', value: s.email },
+      ],
+      sentence: (r) => `All ${fmt(N)} are ${kind[r.key][1]}.`, // rows count tasks only; where prospects go is the consequence
+      note: s.last ? `${fmt(s.last)} of these ${s.last === 1 ? 'is the last step in its sequence, so that prospect finishes it' : 'are the last step in their sequence, so those prospects finish it'} instead.` : null,
+      consequence: `Each prospect moves on and their next step is scheduled. You can undo this for 10 seconds.${all ? (failed ? ' This clears the Failed list.' : ' This clears your Due Today list.') : ''}`,
+      primaryLabel: all ? `Skip all ${nT(N)}` : `Skip ${nT(N)}`,
+      failMessage: { title: "We couldn't skip these tasks because some were completed or reassigned while this was open.", body: 'Refresh the page and select them again.' },
+      onConfirm: () => leave(list, 'skip', { message: failed ? `Skipped ${fmt(N)} failed tasks` : `Skipped ${nT(N)} due today`, undone: `Undone. ${nT(N)} are back` }),
+      ...(N === 1 ? oneTask(list[0], failed) : {}),
     }));
   }
-  // One task: no lookup (no counting state); the prospect and sequence are named in the sentence
-  function oneTask(t) {
+  // One task: named in the title, no lookup (no counting state), breakdown as one sentence
+  function oneTask(t, failed) {
+    const who = esc(`${t.first} ${t.last}`);
     return {
+      title: `Skip “${esc(t.title)}” for ${who}?`,
+      rows: [{ key: 'one', label: '', value: 1 }],
       sentence: t.isLast ? `This is the last step in “${esc(t.seq)}”, so ${esc(t.first)} finishes the sequence.` : `${esc(t.first)} moves to the next step in “${esc(t.seq)}”.`,
+      note: null, breakdown: 'ok', breakdownDelay: 0,
+      consequence: `${t.isLast ? 'The sequence ends for them.' : 'That step is scheduled.'} You can undo this for 10 seconds.`,
+      primaryLabel: 'Skip task',
+      onConfirm: () => leave([t], 'skip', { message: `Skipped “${esc(t.title)}” for ${who}`, undone: 'Undone. The task is back' }),
     };
   }
 
@@ -281,12 +289,17 @@
     const list = selectedList();
     const N = list.length;
     const s = stats(list);
-    const text = `We run the LinkedIn automation again for each task.${s.fix ? ` ${s.fix === N ? (N === 1 ? 'This task needs' : 'These tasks need') : `${fmt(s.fix)} of them need`} a fix first (a missing field or an invalid LinkedIn URL) and fail again until it is corrected.` : ''}`;
     return nxImpactDialog(dlg({
-      title: N === 1 ? 'Retry task' : 'Retry tasks', tone: 'primary', icon: barIcon('retry'),
-      rows: [{ key: 'all', label: '', value: 1 }], sentence: () => text, breakdown: 'ok', breakdownDelay: 0,
-      primaryLabel: 'Retry',
-      failMessage: { title: "We couldn't retry these tasks because HeyReach did not respond. Check the connection in Settings > Integrations, then try again.", body: '' },
+      title: N === 1 ? `Retry “${esc(list[0].title)}” for ${esc(list[0].first + ' ' + list[0].last)}?` : `Retry ${fmt(N)} failed LinkedIn tasks?`, tone: 'primary',
+      rows: [
+        { key: 'ok', label: 'Run again now', value: s.ok },
+        { key: 'fix', label: 'Need a fix first, so they fail again', value: s.fix },
+      ],
+      sentence: (r) => (r.key === 'ok' ? (N === 1 ? 'It runs again now.' : `All ${fmt(N)} run again now.`) : (N === 1 ? 'It needs a fix first, so it fails again.' : `All ${fmt(N)} need a fix first, so they fail again.`)),
+      consequence: 'We run the LinkedIn automation again for each task. A task with a missing field or an invalid LinkedIn URL fails again until you correct it.',
+      primaryLabel: N === 1 ? 'Retry task' : `Retry ${nT(N)}`,
+      failMessage: { title: "We couldn't retry these tasks because HeyReach did not respond.", body: 'Check the connection in Settings > Integrations, then try again.' },
+      ...(N === 1 ? { breakdown: 'ok', breakdownDelay: 0 } : {}),
       onConfirm: () => {
         const ids = list.map((t) => t.id);
         DATA.failed = DATA.failed.filter((t) => !ids.includes(t.id));

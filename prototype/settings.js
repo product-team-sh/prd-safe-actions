@@ -1,7 +1,7 @@
 /* Settings and Client Management: safe actions prototype (spec rows 26 to 32). Pattern F on each, no undo.
    Production markup is reproduced from webui main aeda4e3 in settings-markup.js; new elements carry .nx-new.
    URL params: ?page=users|custom-fields|schedules|custom-domain|integrations|clients &view=proposed|today
-   &breakdown=ok|slow|fail &result=ok|fail &stale=1 (a schedule that looked unused turns out to be in use) &state=<screenshot state> &bd=<ms> &sd=<ms> &new=1 &dev=1 */
+   &breakdown=ok|slow|fail &result=ok|fail &state=<screenshot state> &bd=<ms> &sd=<ms> &new=1 &dev=1 */
 (function () {
   'use strict';
   const { fmt, plural, param, h, esc } = NX;
@@ -21,7 +21,6 @@
     liDetail: null,
     menu: null, // 'user:3' | 'domain:1' | 'crm:Hubspot'
     hoverClient: null,
-    stale: param('stale') === '1',
   };
   const BD = param('bd') != null ? Number(param('bd')) : undefined;
   const SD = param('sd') != null ? Number(param('sd')) : undefined;
@@ -105,36 +104,36 @@
       { key: 'screen', label: 'Screen', value: S.page === 'clients' ? 'clients' : 'settings', options: [['settings', 'Settings'], ['clients', 'Client Management']], onChange: (v) => { go(v === 'clients' ? 'clients' : 'users'); } },
     ],
     devNotes: {
-      intro: 'Spec rows 26 to 32, in dialog design R. Titles are the action\'s name, buttons are the verb ("Delete", "Disconnect"), and the dialog body is one or two plain sentences. Nothing here is typed: only production\'s four sequence deletes type a word. Red dialogs show "Can\'t be undone" beside the buttons; the CRM disconnect is blue. None of these gets the 10-second undo: their effects (sessions, CRM sync, emailed passwords) happen at once. The knock-on counts need one backend lookup each, served before or while the dialog opens.',
+      intro: 'Spec rows 26 to 32. Every row is a single named item, so titles name it and primaries drop the count of 1. None of these gets the 10-second undo: their effects (sessions, CRM sync, emailed passwords) happen at once. Knock-on counts in the breakdown need one backend lookup each, served before or while the dialog opens.',
       rows: [
         { n: 26, surface: 'Settings > Users & Teams', action: 'Delete user', patterns: 'F', undo: 'No',
-          breakdown: 'One sentence: sequences they own (with how many are active), prospects they own, email accounts they connected. One lookup by user id. Title "Delete user", button "Delete", red, focus on Cancel, no typing. <b>Assumption to confirm:</b> on delete, ownership moves to the account owner and active sequences keep sending. The copy says so; if the backend does something else (deletes, pauses, leaves orphans), the consequence line must change.',
+          breakdown: 'Sequences they own (of which active), prospects they own, email accounts they connected. One lookup by user id. <b>Assumption to confirm:</b> on delete, ownership moves to the account owner and active sequences keep sending. The copy says so; if the backend does something else (deletes, pauses, leaves orphans), the consequence line must change.',
           code: [L('delete-user-modal.tsx L1-29 (no name, silent on their data)', SET + 'users-and-teams/components/users/modals/delete-user-modal.tsx#L1-L29'), L('users.tsx L238-242 (opens it)', SET + 'users-and-teams/components/users/users.tsx#L238-L242'), L('users.tsx L677-698 (failure closes the modal, error toast)', SET + 'users-and-teams/components/users/users.tsx#L677-L698')] },
         { n: 27, surface: 'Settings > Users & Teams', action: 'Change role, including Owner', patterns: 'F', undo: 'No (change it back by hand)',
           breakdown: 'No lookup. Old role, new role and what they gain or lose, from the role map. Owner transfer is red: the viewer becomes Admin and only the new owner can reverse it. <b>Blocked state:</b> demoting the only Admin is refused with the reason; "admin" here means the Admin role, not the owner. Confirm the rule is wanted: with today\'s permissions the owner always keeps full rights, so the account never truly has no admin. The gain and lose lines are written from the role names and must be checked against the permission map.',
           code: [L('change-role-modal.tsx L51-83 (no name, no old/new, no consequence)', SET + 'users-and-teams/components/users/modals/change-role-modal.tsx#L51-L83'), L('get-action-permissions.ts L13-35 (who can change whom)', SET + 'users-and-teams/components/users/utils/get-action-permissions.ts#L13-L35')] },
         { n: 28, surface: 'Settings > Prospect Fields', action: 'Delete custom field', patterns: 'F', undo: 'No',
-          breakdown: 'One sentence: prospects holding a value, email templates and sequence steps using the merge tag (with how many steps are in active sequences). Title "Delete custom field", button "Delete", red, no typing. <b>Assumption:</b> a step that uses a deleted merge tag sends with it blank. If it instead fails or skips the prospect, the consequence must say that.',
+          breakdown: 'Prospects holding a value, email templates using the merge tag, sequence steps using it (of which in active sequences). <b>Assumption:</b> a step that uses a deleted merge tag sends with it blank. If it instead fails or skips the prospect, the consequence must say that.',
           code: [L('delete-custom-field-modal.tsx L21-41', SET + 'custom-fields/components/delete-custom-field-modal/delete-custom-field-modal.tsx#L21-L41'), L('custom-field.tsx L542-552 (generic copy)', SET + 'custom-fields/custom-field.tsx#L542-L552'), L('benchmark: delete-option-modal.tsx L43-90', SET + 'custom-fields/components/generic-create-update-custom-field-modal/delete-option-modal.tsx#L43-L90')] },
         { n: 29, surface: 'Settings > Schedules', action: 'Delete schedule', patterns: 'F', undo: 'No',
-          breakdown: '<b>In use: blocked before the click.</b> Delete Schedule is disabled (grey), "In use by N sequences. Move them to another schedule first." sits beside it in grey 12px, and a tooltip lists the first 3 sequence names then "+N more". The tooltip opens on hover or keyboard focus and Esc closes it; the link stays focusable with <code>aria-disabled</code> and <code>aria-describedby</code>. The count is already on the schedule (<code>scheduleSequenceCount</code>), so the page knows; only the names need a lookup. <b>Not in use:</b> a normal red dialog, "Delete schedule", "No sequence uses ...", button "Delete". <b>Fallback</b> (open with <code>?stale=1</code>): if a sequence picked the schedule up after the page loaded, the click ends in a "This schedule is in use" dialog with the names and one Close. Today the server refuses with error 4001 and a second modal appears after the click; the 4001 message text in the Today view is assumed.',
+          breakdown: 'Sequences using it, first 3 named plus "and N more", each with its status. The count is already on the schedule (<code>scheduleSequenceCount</code>), so the dialog knows at once whether it is blocked; only the names need a lookup. In use = blocked inside the dialog (today the server refuses with error 4001 and a second modal appears after the click). The 4001 message text in the Today view is assumed.',
           code: [L('delete-schedule.tsx L11-21 (no name, Yes / Cancel)', SET + 'schedule/components/delete-schedule/delete-schedule.tsx#L11-L21'), L('schedule.tsx L95-105 (4001 alert after the click)', SET + 'schedule/schedule.tsx#L95-L105'), L('schedule-form.tsx L423-428 (scheduleSequenceCount exists)', C + 'shared/components/schedule-form/schedule-form.tsx#L423-L428')] },
         { n: 30, surface: 'Settings > Custom Tracking Domain', action: 'Delete tracking domain', patterns: 'F', undo: 'No',
-          breakdown: 'One sentence: email accounts using it (already in the list payload) and the active sequences sending from them (lookup). Default domain: the second sentence names the domain that becomes the default. Title "Delete tracking domain", button "Delete", red, no typing. <b>Assumption:</b> tracking for those accounts falls back to the default domain; dev to confirm.',
+          breakdown: 'Email accounts using it (already in the list payload), active sequences sending from those accounts (lookup). Default domain: names the domain that becomes the default. <b>Assumption:</b> tracking for those accounts falls back to the default domain; dev to confirm.',
           code: [L('helper.ts L22-35 (no domain name)', SET + 'custom-domain/helper.ts#L22-L35'), L('custom-domain.tsx L330-342', SET + 'custom-domain/custom-domain.tsx#L330-L342')] },
         { n: 31, surface: 'Settings > Integrations', action: 'Disconnect CRM; disconnect HeyReach or Aimfox', patterns: 'F', undo: 'No',
-          breakdown: 'CRM: <b>blue</b> (decided 23 Oct), title "Disconnect HubSpot", button "Disconnect". One sentence names the workflows that stop (the subscribed Cobalt events plus contact import); the second says imported prospects and field mappings stay and that reconnecting turns each workflow on again. LinkedIn tool: red, one sentence with the sequences that have a step for it and the prospects waiting on it. <b>Dev to confirm:</b> whether field mappings survive a CRM disconnect (copy says kept), and whether deleting the LinkedIn integration removes its API key and field mapping (copy says removed).',
+          breakdown: 'CRM: the workflows that stop, named (the subscribed Cobalt events plus contact import). LinkedIn tool: sequences with a step for it, prospects waiting on that step. <b>Dev to confirm:</b> whether field mappings survive a CRM disconnect (copy says kept), and whether deleting the LinkedIn integration removes its API key and field mapping (copy says removed).',
           code: [L('integrations.tsx L340-363 (no confirmation, unsubscribes every Cobalt event)', SET + 'integrations/integrations.tsx#L340-L363'), L('crm-view.tsx L59-66', SET + 'integrations/utils/crm-view.tsx#L59-L66'), L('linkedin-settings-detail.tsx L641-678 (confirms, generic copy)', SET + 'integrations/components/linkedin-automation-card/linkedin-settings-detail.tsx#L641-L678'), L('linkedin-automation-card.tsx L174-182 (no confirm, but not mounted anywhere)', SET + 'integrations/components/linkedin-automation-card/linkedin-automation-card.tsx#L174-L182')],
           v3: 'The audit\'s "LinkedIn card Disconnect with no confirmation" is <code>LinkedInAutomationCard</code>, which nothing imports at aeda4e3 (or on main at 5f1d224). The live LinkedIn path is the HeyReach or Aimfox card, then the settings detail page, whose Disconnect already confirms with generic copy. The prototype applies F there. Delete the dead card or give it the same dialog.' },
         { n: 32, surface: 'Client Management (/clients)', action: 'Reset client password', patterns: 'F', undo: 'No',
-          breakdown: 'No lookup: the body names the client with their login email. Title "Reset password", button "Reset password", red. <b>Code says the new password goes to the agency user, not the client:</b> today\'s success toast is "New password sent to your email successfully", so the copy says we email it to you. That they are signed out is an assumption to confirm. Today a failed reset shows nothing (the error toast is commented out); the dialog shows the failure.',
+          breakdown: 'No lookup: the client is named with their login email. <b>Code says the new password goes to the agency user, not the client:</b> today\'s success toast is "New password sent to your email successfully", so the copy says we email it to you. That they are signed out is an assumption to confirm. Today a failed reset shows nothing (the error toast is commented out); the dialog shows the failure.',
           code: [L('get-agency-client-columns.tsx L55-83 (icon-only, fires on click)', C + 'components/agency-client-management/components/agency-client-table/utils/get-agency-client-columns.tsx#L55-L83'), L('agency-client-list.tsx L230-251 (toast; errors swallowed)', C + 'components/agency-client-management/components/agency-client-list/agency-client-list.tsx#L230-L251')] },
       ],
       notes: [
         'Benchmarks matched in tone: mcp-disconnect-modal (names the thing, says what stops, says whether it comes back) and custom-fields delete-option-modal (stops you before damage instead of after).',
-        'Titles name the action ("Delete user", "Delete custom field"), never the item or a count; the body names the item where the user needs it. Buttons are the verb ("Delete", "Disconnect").',
-        'Blocked states: a schedule in use is blocked on the page before the click (see row 29). Demoting the only admin keeps the dialog open with the reason and a disabled primary; nothing is sent.',
-        'Red only where it cannot be undone: deletes, owner transfer (stake reads "Only Neha can undo this"), the LinkedIn tool disconnect (API key and mapping are removed) and password resets. Blue for role changes and CRM disconnects, which can be reversed (mappings are kept). No typing anywhere on this page.',
+        'Single items: primaries are "Delete user", "Delete field", "Disconnect HubSpot", not "Delete 1 user". The title already names the item.',
+        'Blocked states (only admin, schedule in use) keep the dialog open with the reason and a disabled primary; nothing is sent.',
+        'Red for deletes, owner transfer, the LinkedIn tool disconnect (API key and mapping are removed) and password resets (none can be undone from Saleshandy). Blue for role changes and CRM disconnects, which can be reversed (mappings are kept).',
         'Client Management is a top-level page (/clients), not part of the Settings nav; the Screen control switches to it.',
       ],
     },
@@ -185,7 +184,6 @@
       </div></div></div></div>`;
     }
     placeInk();
-    decorateSchedules();
     openMenuOverlay();
     NX.settle(root);
   }
@@ -283,8 +281,6 @@
   /* ───────── dialog helpers ───────── */
   const dlg = (o) => Object.assign({ breakdown: S.breakdown, submit: S.result, breakdownDelay: BD, submitDelay: SD }, o);
   const noLookup = (sentence) => ({ rows: [{ key: 'one', label: '', value: 1 }], sentence, breakdown: 'ok', breakdownDelay: 0 });
-  // R: facts are one or two plain sentences. The counts that need a lookup arrive as one sentence (skeleton while loading, load-failure line if it fails); what always holds stays in `consequence`.
-  const facts = (sentence) => ({ rows: [{ key: 'facts', label: '', value: 1 }], sentence: () => sentence });
   const today = () => S.view === 'today';
   // Today: the modal closes after the request, success or error shows as a toast (production pattern)
   function todaySubmit(api, onOk, errMsg) {
@@ -306,20 +302,26 @@
     }
     const o = u.own;
     const nothing = !o.seq && !o.prospects && !o.accounts;
-    const parts = [];
-    if (o.seq) parts.push(`${fmt(o.seq)} ${plural(o.seq, 'sequence', 'sequences')}${o.active ? ` (${fmt(o.active)} active)` : ''}`);
-    if (o.prospects) parts.push(`${fmt(o.prospects)} ${plural(o.prospects, 'prospect', 'prospects')}`);
-    if (o.accounts) parts.push(`${fmt(o.accounts)} email ${plural(o.accounts, 'account', 'accounts')}`);
-    const owns = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-    const invited = u.status === 'invited';
+    const phrase = { seq: (n) => `${esc(u.first)} owns ${fmt(n)} ${plural(n, 'sequence', 'sequences')}.`, prospects: (n) => `${esc(u.first)} owns ${fmt(n)} ${plural(n, 'prospect', 'prospects')}.`, accounts: (n) => `${esc(u.first)} connected ${fmt(n)} email ${plural(n, 'account', 'accounts')}.` };
+    const rowsPart = nothing
+      ? noLookup(`${esc(u.first)} ${u.status === 'invited' ? 'hasn\'t accepted the invite yet and ' : ''}owns no sequences, prospects or email accounts.`)
+      : {
+        rows: [
+          { key: 'seq', label: 'Sequences they own', value: o.seq },
+          { key: 'active', label: 'Active, still sending', value: o.active, sub: true },
+          { key: 'prospects', label: 'Prospects they own', value: o.prospects },
+          { key: 'accounts', label: 'Email accounts they connected', value: o.accounts },
+        ],
+        sentence: (r) => (phrase[r.key] ? phrase[r.key](r.value) : ''),
+      };
     return nxImpactDialog(dlg({
-      title: 'Delete user', tone: 'danger', icon: 'trash',
-      ...(nothing ? noLookup(`${esc(u.first)} ${invited ? 'hasn\'t accepted the invite yet and ' : ''}owns no sequences, prospects or email accounts.`) : facts(`${esc(u.first)} owns ${owns}.`)),
+      title: `Delete the user ${q(name)}?`, tone: 'danger',
+      ...rowsPart,
       consequence: nothing
-        ? (invited ? `${esc(u.first)}'s invite stops working.` : `${esc(u.first)} loses access at once.`)
-        : `${esc(u.first)} loses access at once. Their sequences, prospects and email accounts move to you, the account owner, and active sequences keep sending.`,
-      primaryLabel: 'Delete',
-      failMessage: { title: 'We couldn\'t delete this user.', body: 'Try again.' },
+        ? `${u.status === 'invited' ? `${esc(u.first)}'s invite stops working.` : `${esc(u.first)} loses access at once.`} This can't be undone.`
+        : `${esc(u.first)} loses access at once. Their sequences, prospects and email accounts move to you, the account owner, and active sequences keep sending. This can't be undone.`,
+      primaryLabel: 'Delete user',
+      failMessage: { title: `We couldn't delete ${esc(name)}.`, body: GENERIC_FAIL },
       onConfirm: () => { remove(); nxToast({ message: `Deleted ${esc(name)}` }); },
     }));
   }
@@ -352,42 +354,42 @@
     const delta = wrap.querySelector('.st-delta');
     const cons = wrap.querySelector('.nx-consequence');
     let blocked = false;
+    const setIcon = (danger) => { const im = ctrl.el.querySelector('.confirmation-modal-v3--title img'); if (im) im.src = NX.IMG(danger ? 'info-circle-red.svg' : 'info-circle-blue.svg'); };
     const update = () => {
       blocked = false;
+      setIcon(pick === 'owner' && pick !== u.role);
       if (pick === u.role) {
         delta.innerHTML = `<p class="nx-note">${f} is ${u.role === 'admin' ? 'an' : 'a'} ${roleName(u.role)}. Pick a new role to see what changes.</p>`;
         cons.hidden = true;
-        ctrl.setPrimary({ label: 'Change role', disabled: true, tone: 'primary' }); ctrl.setStake(false);
+        ctrl.setPrimary({ label: 'Change role', disabled: true, tone: 'primary' });
         return;
       }
       if (u.role === 'admin' && pick === 'member' && admins.length <= 1) {
         blocked = true;
-        delta.innerHTML = `<div class="st-blocked" role="status"><img src="${NX.IMG('info-circle-blue.svg')}" alt=""><p>${f} is the only admin. Make someone else an admin first.</p></div>`;
+        delta.innerHTML = `<div class="st-blocked" role="status"><img src="${NX.IMG('info-circle-blue.svg')}" alt=""><p>${f} is the only admin. Make someone else an admin first, so the account always has one.</p></div>`;
         cons.hidden = true;
-        ctrl.setPrimary({ label: `Change ${f} to Member`, disabled: true, tone: 'primary' }); ctrl.setStake(false);
+        ctrl.setPrimary({ label: `Change ${f} to Member`, disabled: true, tone: 'primary' });
         return;
       }
       const lines = DELTA[`${u.role}>${pick}`](f);
       delta.innerHTML = `<ul class="st-delta-list">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`;
       cons.hidden = false;
       if (pick === 'owner') {
-        cons.hidden = true;
-        ctrl.setPrimary({ label: 'Make owner', disabled: false, tone: 'danger' });
-        ctrl.setStake({ text: `Only ${u.first} can undo this`, kind: 'undo' });
+        cons.textContent = `Only ${u.first} can make you the owner again.`;
+        ctrl.setPrimary({ label: `Make ${f} the owner`, disabled: false, tone: 'danger' });
       } else {
-        cons.hidden = true;
+        cons.textContent = 'You can change this back at any time.';
         ctrl.setPrimary({ label: `Change ${f} to ${roleName(pick)}`, disabled: false, tone: 'primary' });
-        ctrl.setStake(false);
       }
     };
     const ctrl = nxDialog({
-      title: 'Change role', icon: 'user-list', tone: 'primary', body: wrap, primaryLabel: 'Change role', primaryDisabled: true, stake: false,
+      title: `Change ${esc(name)}'s role?`, tone: 'primary', body: wrap, primaryLabel: 'Change role', primaryDisabled: true,
       onPrimary(c) {
         if (blocked) return;
         c.setError(null); c.setBusy(true);
         setTimeout(() => {
           if (!c.el.isConnected) return;
-          if (S.result === 'fail') { c.setBusy(false); c.setError('<b>We couldn\'t change this role.</b>Try again.'); c.primaryBtn.focus(); return; }
+          if (S.result === 'fail') { c.setBusy(false); c.setError(`<b>We couldn't change ${f}'s role.</b>${GENERIC_FAIL}`); c.primaryBtn.focus(); return; }
           c.close('done');
           apply(pick);
           nxToast({ message: pick === 'owner' ? `${esc(name)} is now the owner. You are an Admin.` : `${esc(name)} is now ${pick === 'admin' ? 'an' : 'a'} ${roleName(pick)}` });
@@ -410,20 +412,25 @@
     }
     const tag = `{{${esc(fl.label)}}}`;
     const nothing = !fl.values && !fl.templates && !fl.steps;
-    const uses = [];
-    if (fl.templates) uses.push(`${fmt(fl.templates)} email ${plural(fl.templates, 'template', 'templates')}`);
-    if (fl.steps) uses.push(`${fmt(fl.steps)} sequence ${plural(fl.steps, 'step', 'steps')}${fl.activeSteps ? ` (${fmt(fl.activeSteps)} in active sequences)` : ''}`);
-    const sentence = [
-      fl.values ? `${fmt(fl.values)} ${plural(fl.values, 'prospect has', 'prospects have')} a value in this field.` : '',
-      uses.length ? `${tag} is used in ${uses.join(' and ')}.` : '',
-    ].filter(Boolean).join(' ');
+    const phrase = {
+      values: (n) => `${fmt(n)} ${plural(n, 'prospect has', 'prospects have')} a value in this field.`,
+      templates: (n) => `${fmt(n)} email ${plural(n, 'template uses', 'templates use')} ${tag}.`,
+      steps: (n) => `${fmt(n)} sequence ${plural(n, 'step uses', 'steps use')} ${tag}.`,
+    };
     return nxImpactDialog(dlg({
-      title: 'Delete custom field', tone: 'danger', icon: 'trash',
-      ...(nothing ? noLookup(`No prospect has a value in ${q(fl.label)} and no email uses ${tag}.`) : facts(sentence)),
-      consequence: nothing ? null
-        : `${fl.values ? `${fl.values === 1 ? 'The value is' : `All ${fmt(fl.values)} values are`} deleted. ` : ''}${fl.templates || fl.steps ? `Emails that use ${tag} send with it blank.` : ''}`.trim(),
-      primaryLabel: 'Delete',
-      failMessage: { title: 'We couldn\'t delete this field.', body: 'Try again.' },
+      title: `Delete the custom field ${q(fl.label)}?`, tone: 'danger',
+      rows: [
+        { key: 'values', label: 'Prospects with a value', value: fl.values },
+        { key: 'templates', label: `Email templates that use ${tag}`, value: fl.templates },
+        { key: 'steps', label: `Sequence steps that use ${tag}`, value: fl.steps },
+        { key: 'active', label: 'In active sequences', value: fl.activeSteps, sub: true },
+      ],
+      sentence: (r) => (phrase[r.key] ? phrase[r.key](r.value) : ''),
+      note: nothing ? `No prospect has a value and no email uses ${tag}.` : null,
+      consequence: nothing ? 'This can\'t be undone.'
+        : `${fl.values ? `${fl.values === 1 ? 'The value is' : `All ${fmt(fl.values)} values are`} deleted. ` : ''}${fl.templates || fl.steps ? `Emails that use ${tag} send with it blank. ` : ''}This can't be undone.`,
+      primaryLabel: 'Delete field',
+      failMessage: { title: `We couldn't delete ${q(fl.label)}.`, body: GENERIC_FAIL },
       onConfirm: () => { remove(); nxToast({ message: `Deleted the field ${q(fl.label)}` }); },
     }));
   }
@@ -449,57 +456,34 @@
         },
       });
     }
-    // In use: the page blocks it before the click (decorateSchedules), so this dialog only opens for a schedule nothing uses.
-    return nxImpactDialog(dlg({
-      title: 'Delete schedule', tone: 'danger', icon: 'trash',
-      ...noLookup(`No sequence uses ${q(s.name)}.`),
-      primaryLabel: 'Delete',
-      failMessage: { title: 'We couldn\'t delete this schedule.', body: 'Try again.' },
-      onConfirm: () => {
-        if (S.stale) { openScheduleInUse(STALE_NAMES); return; } // the page could not know: a sequence started using it after the page loaded
-        remove(); nxToast({ message: `Deleted the schedule ${q(s.name)}` });
-      },
-    }));
-  }
-
-  /* Blocked before the click (R S8): the page knows the count, so Delete Schedule is disabled with the reason beside it
-     and the sequence names in a tooltip (hover or keyboard focus, Esc closes). */
-  const STALE_NAMES = ['Event leads, Web Summit', 'DACH ops leaders'];
-  const cap3 = (names) => (names.length > 3 ? names.slice(0, 3).concat(`+${names.length - 3} more`) : names);
-  function openScheduleInUse(names) {
-    return nxBlockedDialog({ title: 'This schedule is in use', sentence: 'Move these sequences to another schedule, then delete it.', items: cap3(names).map(esc) });
-  }
-  let schedTips = [];
-  function decorateSchedules() {
-    schedTips.forEach((t) => t.remove()); schedTips = [];
-    if (today() || S.page !== 'schedules') return;
-    root.querySelectorAll('[data-st-schedule-delete]').forEach((del) => {
-      const s = SCHEDULES.find((x) => x.id === Number(del.dataset.stScheduleDelete));
-      if (!s || !s.used) return;
-      const whyId = `st-why-${s.id}`; const tipId = `st-tip-${s.id}`;
-      const why = h(`<span class="st-del-why" id="${whyId}">In use by ${fmt(s.used)} ${plural(s.used, 'sequence', 'sequences')}. Move ${s.used === 1 ? 'it' : 'them'} to another schedule first.</span>`);
-      const tip = h(`<div class="tooltip bs-tooltip-top show st-tip nx-new" role="tooltip" id="${tipId}" hidden><div class="arrow"></div><div class="tooltip-inner">${cap3(s.seqs.map((x) => x[0])).map((n) => `<span class="st-tip-l">${esc(n)}</span>`).join('')}</div></div>`);
-      document.body.appendChild(tip); schedTips.push(tip);
-      del.removeAttribute('data-st-schedule-delete');
-      del.classList.add('st-del-blocked', 'nx-new');
-      del.setAttribute('aria-disabled', 'true');
-      del.setAttribute('aria-describedby', `${whyId} ${tipId}`);
-      const wrap = h('<span class="st-del-wrap"></span>');
-      del.parentNode.insertBefore(wrap, del); wrap.appendChild(why); wrap.appendChild(del);
-      const place = () => {
-        const r = del.getBoundingClientRect(); const w = tip.offsetWidth; const hgt = tip.offsetHeight;
-        const cx = r.left + r.width / 2; const left = Math.round(Math.min(cx - w / 2, window.innerWidth - 8 - w));
-        tip.style.left = left + 'px'; tip.style.top = Math.round(r.top - hgt - 2) + 'px';
-        tip.querySelector('.arrow').style.left = (cx - left - 6.4) + 'px';
-      };
-      const show = () => { tip.hidden = false; place(); };
-      const hide = () => { tip.hidden = true; };
-      [del, why].forEach((x) => { x.addEventListener('mouseenter', show); x.addEventListener('mouseleave', () => { if (document.activeElement !== del) hide(); }); });
-      del.addEventListener('focus', show); del.addEventListener('blur', hide);
-      del.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); hide(); } else if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
-      del.addEventListener('click', (e) => e.preventDefault());
-      del._stShow = show;
-    });
+    if (!s.used) {
+      return nxImpactDialog(dlg({
+        title: `Delete the schedule ${q(s.name)}?`, tone: 'danger',
+        ...noLookup('No sequence uses this schedule.'),
+        consequence: 'This can\'t be undone.',
+        primaryLabel: 'Delete schedule',
+        failMessage: { title: 'We couldn\'t delete this schedule because a sequence started using it a moment ago.', body: 'Refresh the page to see which one.' },
+        onConfirm: () => { remove(); nxToast({ message: `Deleted the schedule ${q(s.name)}` }); },
+      }));
+    }
+    // In use: blocked inside the dialog. The count is on the schedule already; the names load.
+    const n = s.used;
+    const wrap = h(`<div class="nx-impact nx-new">
+        <p class="nx-sentence">${fmt(n)} ${plural(n, 'sequence uses', 'sequences use')} this schedule.</p>
+        <div class="nx-breakdown" aria-live="polite"><dl class="nx-rows" aria-busy="true" aria-label="Loading">${Array.from({ length: Math.min(4, n) }, () => '<div class="nx-row"><dt><span class="react-loading-skeleton nx-skel-l"></span></dt><dd><span class="react-loading-skeleton"></span></dd></div>').join('')}</dl></div>
+        <div class="st-blocked" role="status"><img src="${NX.IMG('info-circle-blue.svg')}" alt=""><p>You can't delete a schedule while sequences use it. Move ${n === 1 ? 'it' : 'them'} to another schedule first, then delete this one.</p></div>
+      </div>`);
+    const ctrl = nxDialog({ title: `Delete the schedule ${q(s.name)}?`, tone: 'danger', body: wrap, primaryLabel: 'Delete schedule', primaryDisabled: true, onPrimary() {} });
+    ctrl.primaryBtn.classList.add('nx-new');
+    const box = wrap.querySelector('.nx-breakdown');
+    const delay = BD != null ? BD : (S.breakdown === 'slow' ? 2000 : S.breakdown === 'fail' ? 1200 : 500);
+    setTimeout(() => {
+      if (!ctrl.el.isConnected) return;
+      if (S.breakdown === 'fail') { box.innerHTML = `<p class="nx-loadfail"><img src="${NX.IMG('info-circle-blue.svg')}" alt="">We couldn't load which sequences. Open each sequence's settings to check its schedule.</p>`; return; }
+      const shown = s.seqs.slice(0, 3);
+      box.innerHTML = `<dl class="nx-rows">${shown.map(([nm, st]) => `<div class="nx-row"><dt>${esc(nm)}</dt><dd class="st-status">${st}</dd></div>`).join('')}${n > 3 ? `<div class="nx-row nx-sub"><dt>And ${n - 3} more</dt><dd></dd></div>` : ''}</dl>`;
+    }, delay);
+    return ctrl;
   }
 
   /* ───────── 30. Delete tracking domain ───────── */
@@ -519,13 +503,17 @@
     const nextDefault = DOMAINS.find((x) => x.id !== dm.id && x.valid);
     const fallback = dm.isDefault ? (nextDefault ? nextDefault.domain : 'Saleshandy\'s shared tracking domain') : (DOMAINS.find((x) => x.isDefault) || {}).domain;
     const N = dm.accounts.length;
-    const sentence = `${esc(dm.domain)} is used by ${fmt(N)} email ${plural(N, 'account', 'accounts')}${dm.activeSeq ? `, with ${fmt(dm.activeSeq)} active ${plural(dm.activeSeq, 'sequence', 'sequences')} sending from ${N === 1 ? 'it' : 'them'}` : ''}.`;
     return nxImpactDialog(dlg({
-      title: 'Delete tracking domain', tone: 'danger', icon: 'trash',
-      ...(N ? facts(sentence) : noLookup(`No email account uses ${esc(dm.domain)}.`)),
-      consequence: N ? `${dm.isDefault && nextDefault ? `It's your default domain, so ${esc(nextDefault.domain)} becomes the default. Open and click tracking in their emails moves there, which can hurt deliverability.` : `Open and click tracking in their emails moves to ${esc(fallback)}, which can hurt deliverability.`}` : null,
-      primaryLabel: 'Delete',
-      failMessage: { title: 'We couldn\'t delete this domain.', body: 'Try again.' },
+      title: `Delete the tracking domain ${q(dm.domain)}?`, tone: 'danger',
+      rows: [
+        { key: 'accounts', label: 'Email accounts that use it', value: N },
+        { key: 'seq', label: 'Active sequences sending from them', value: dm.activeSeq, sub: true },
+      ],
+      sentence: (r) => (r.key === 'accounts' ? `${fmt(r.value)} email ${plural(r.value, 'account uses', 'accounts use')} it.` : ''),
+      note: N ? (dm.isDefault && nextDefault ? `It's your default domain, so ${esc(nextDefault.domain)} becomes the default.` : null) : 'No email account uses it.',
+      consequence: N ? `Open and click tracking in their emails moves to ${esc(fallback)}, which can hurt deliverability. This can't be undone.` : 'This can\'t be undone.',
+      primaryLabel: 'Delete domain',
+      failMessage: { title: `We couldn't delete ${esc(dm.domain)}.`, body: GENERIC_FAIL },
       onConfirm: () => { remove(); nxToast({ message: `Deleted ${esc(dm.domain)}` }); },
     }));
   }
@@ -537,13 +525,13 @@
     if (today()) { off(); return null; } // integrations.tsx L340-363: no confirmation, no message
     const wf = app.workflows;
     const list = wf.slice(0, -1).join(', ') + ' and ' + wf[wf.length - 1];
-    // blue: decided 23 Oct, disconnecting keeps the data and the mappings, and you can reconnect
     return nxImpactDialog(dlg({
-      title: `Disconnect ${label}`, tone: 'primary',
-      ...facts(`${fmt(wf.length)} ${plural(wf.length, 'workflow stops', 'workflows stop')}: ${list}.`),
-      consequence: 'Prospects already imported stay and your field mappings are kept. If you reconnect, you turn each workflow on again.',
-      primaryLabel: 'Disconnect',
-      failMessage: { title: `We couldn't disconnect ${label}.`, body: 'Try again.' },
+      title: `Disconnect ${label}?`, tone: 'primary',
+      rows: [{ key: 'wf', label: 'Workflows that stop', value: wf.length }],
+      sentence: (r) => `${fmt(r.value)} ${plural(r.value, 'workflow stops', 'workflows stop')}: ${list}.`,
+      consequence: `Saleshandy stops sending activity to ${label} and stops importing contacts at once. Prospects already imported stay, and your field mappings are kept. If you reconnect, you turn each workflow on again.`,
+      primaryLabel: `Disconnect ${label}`,
+      failMessage: { title: `We couldn't disconnect ${label}.`, body: `${label} didn't respond and nothing changed. Try again in a minute.` },
       onConfirm: () => { off(); nxToast({ message: `Disconnected ${label}` }); },
     }));
   }
@@ -553,11 +541,16 @@
       return ST_TODAY.liDisconnect({ name: p.name, onSubmit: (api) => todaySubmit(api, off, `Failed to disconnect ${p.name}.`) });
     }
     return nxImpactDialog(dlg({
-      title: `Disconnect ${p.name}`, tone: 'danger',
-      ...(p.seqs ? facts(`${fmt(p.seqs)} ${plural(p.seqs, 'sequence has', 'sequences have')} a ${p.name} step, with ${fmt(p.waiting)} ${plural(p.waiting, 'prospect', 'prospects')} waiting on ${p.seqs === 1 ? 'it' : 'them'}.`) : noLookup(`No sequence has a ${p.name} step.`)),
+      title: `Disconnect ${p.name}?`, tone: 'danger', icon: NX.IMG('info-circle-red.svg'),
+      rows: [
+        { key: 'seq', label: `Sequences with a ${p.name} step`, value: p.seqs },
+        { key: 'waiting', label: `Prospects waiting on a ${p.name} step`, value: p.waiting },
+      ],
+      sentence: (r) => (r.key === 'seq' ? `${fmt(r.value)} ${plural(r.value, 'sequence has', 'sequences have')} a ${p.name} step.` : `${fmt(r.value)} ${plural(r.value, 'prospect is', 'prospects are')} waiting on a ${p.name} step.`),
+      note: !p.seqs ? `No sequence has a ${p.name} step.` : null,
       consequence: `${p.seqs ? `Those steps stop sending prospects to ${p.name}, and prospects wait there until you reconnect or remove the step. ` : ''}Your API key and field mapping are removed.`,
-      primaryLabel: 'Disconnect',
-      failMessage: { title: `We couldn't disconnect ${p.name}.`, body: 'Try again.' },
+      primaryLabel: `Disconnect ${p.name}`,
+      failMessage: { title: `We couldn't disconnect ${p.name}.`, body: GENERIC_FAIL },
       onConfirm: () => { off(); nxToast({ message: `Disconnected ${p.name}` }); },
     }));
   }
@@ -569,11 +562,11 @@
       return null;
     }
     return nxImpactDialog(dlg({
-      title: 'Reset password', tone: 'danger', icon: 'refresh',
-      ...noLookup(`${esc(c.company)} (${esc(c.email)}) is signed out and their current password stops working.`),
-      consequence: `We email the new password to you at ${MY_EMAIL}, for you to pass on.`,
+      title: `Reset the password for ${esc(c.company)}?`, tone: 'danger', icon: NX.IMG('info-circle-red.svg'),
+      ...noLookup(`${esc(c.company)} signs in as ${esc(c.email)}.`),
+      consequence: `Their current password stops working at once and they're signed out. We email the new password to you at ${MY_EMAIL}, for you to pass on.`,
       primaryLabel: 'Reset password',
-      failMessage: { title: 'We couldn\'t reset this password.', body: 'Try again.' },
+      failMessage: { title: `We couldn't reset the password for ${esc(c.company)}.`, body: 'Something went wrong on our side and their password didn\'t change. Try again in a minute.' },
       onConfirm: () => { nxToast({ message: `New password for ${esc(c.company)} sent to your email` }); },
     }));
   }
@@ -582,7 +575,6 @@
   function run(state) {
     const U = (id) => USERS.find((x) => x.id === id);
     const confirmSoon = (d, extra = 0) => setTimeout(() => d && d.confirm && d.confirm(), (BD != null ? BD : 500) + 60 + extra);
-    const focusBlocked = (id) => { const d = root.querySelector(`[aria-describedby^="st-why-${id}"]`); if (d) { d.focus({ preventScroll: true }); d._stShow && d._stShow(); } };
     const steps = {
       'users-menu': () => { S.menu = 'user:3'; render(); },
       'user-delete': () => openDeleteUser(U(3)),
@@ -601,10 +593,8 @@
       'field-delete-zero': () => openDeleteField(FIELDS.find((x) => x.values === 0)),
       'field-delete-submit': () => confirmSoon(openDeleteField(FIELDS[0])),
       'schedule-open': () => { S.openSchedule = 11; render(); },
-      'schedule-blocked': () => { S.openSchedule = 11; render(); focusBlocked(11); },
-      'schedule-blocked-many': () => { S.openSchedule = 12; render(); focusBlocked(12); },
-      'schedule-blocked-rest': () => { S.openSchedule = 11; render(); },
-      'schedule-fallback': () => { S.openSchedule = 13; render(); openScheduleInUse(STALE_NAMES); },
+      'schedule-blocked': () => { S.openSchedule = 11; render(); openDeleteSchedule(SCHEDULES[0]); },
+      'schedule-blocked-many': () => { S.openSchedule = 12; render(); openDeleteSchedule(SCHEDULES[1]); },
       'schedule-unused': () => { S.openSchedule = 13; render(); openDeleteSchedule(SCHEDULES[2]); },
       'schedule-unused-submit': () => { S.openSchedule = 13; render(); confirmSoon(openDeleteSchedule(SCHEDULES[2]), -500); },
       'today-schedule': () => { S.openSchedule = 11; render(); openDeleteSchedule(SCHEDULES[0]); },

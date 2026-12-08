@@ -80,18 +80,18 @@
       { key: 'view', label: 'View', value: S.view, options: [['today', 'Today'], ['proposed', 'Proposed']], onChange: (v) => { S.view = v; render(); } },
     ],
     devNotes: {
-      intro: 'Spec rows 6 and 7, dialog design R. No undo, because a deleted step and a removed sender cannot be put back exactly as they were, so both are red with \u201cCan\u2019t be undone\u201d in the footer. Counts come from the backend when the dialog opens (one call per dialog) and read as one or two plain sentences.',
+      intro: 'Spec rows 6 and 7. Pattern F only: no undo, because a deleted step and a removed sender cannot be put back exactly as they were. Breakdown counts come from the backend when the dialog opens (one call per dialog); the dialog opens at once with the step or account named in the title.',
       rows: [
-        { n: 6, surface: 'Sequence > Steps', action: 'Delete step', patterns: 'F', breakdown: 'Title "Delete step", buttons Cancel / Delete. Body: prospects on the step and where they go next (the next step after its delay, or out of the sequence if it was the last), then that its variants (only when more than 1), content and stats are deleted. No prospects on it: "No prospects have reached step N yet." Typed "delete" kept (production). Trash icon of the step action, red.', undo: 'No. Footer: "Can\u2019t be undone"',
+        { n: 6, surface: 'Sequence > Steps', action: 'Delete step', patterns: 'F', breakdown: 'Prospects on this step now; variants deleted with it (only when more than 1). Consequence names where those prospects go next: the next step on its delay, or out of the sequence if it was the last step. No prospects on it: one sentence.', undo: 'No. Typed "delete" kept inside the dialog (23 Oct 2026)',
           code: [{ label: 'sequence-single-step-header.tsx L174-182 (trash icon)', url: SC + 'sequence-single-step-header/sequence-single-step-header.tsx#L174-L182' }, { label: 'sequence-single-step-list.tsx L912-918 (submit handler)', url: SC + 'sequence-single-step-list/sequence-single-step-list.tsx#L912-L918' }, { label: 'sequence-single-step-list.tsx L1620-1626 (modal mount)', url: SC + 'sequence-single-step-list/sequence-single-step-list.tsx#L1620-L1626' }, { label: 'delete-step-modal.tsx L6-12 (copy)', url: C + 'shared/modals/delete-step-modal/delete-step-modal.tsx#L6-L12' }, { label: 'delete-modal.tsx (typed "delete", "Yes")', url: C + 'shared/modals/delete-modal/delete-modal.tsx' }] },
-        { n: 7, surface: 'Sequence > Settings', action: 'Remove email account from sequence', patterns: 'F', breakdown: 'Title "Remove email account", buttons Cancel / Remove, no typing. Body names the account, how many prospects\u2019 next emails and follow-ups move to the other accounts (or that the sequence pauses when it is the only account), and that reply and bounce tracking for emails it already sent may stop. Accounts with nothing sent yet go through the same dialog. Assumption to confirm: tracking for emails it already sent stops.', undo: 'No. Footer: "Can\u2019t be undone"',
+        { n: 7, surface: 'Sequence > Settings', action: 'Remove email account from sequence', patterns: 'F', breakdown: 'Account named in the title; prospects whose next email was due from it; follow-up emails that move to the other accounts (or stop, when it is the only account); prospects it already emailed (reply and bounce tracking). Accounts with nothing sent yet go through the same dialog. Assumption to confirm: tracking for emails it already sent stops.', undo: 'No',
           code: [{ label: 'sequence-email-accounts-list.tsx L51-61 (dialog only if isAnySequenceMailSent)', url: SET + 'sequence-email-accounts-list/sequence-email-accounts-list.tsx#L51-L61' }, { label: 'sequence-email-account-column.tsx L25-32 (X icon, "Remove email")', url: SET + 'sequence-email-accounts-list/helper/sequence-email-account-column.tsx#L25-L32' }, { label: 'remove-email-warning-modal.tsx L16-38 (account not named)', url: SET + 'remove-email-warning-modal/remove-email-warning-modal.tsx#L16-L38' }, { label: 'edge sequence.service.ts disconnectEmailAccount (pauses the sequence when no connected account is left)', url: EDGE + 'sequence/services/sequence.service.ts#L4438-L4545' }] },
       ],
       notes: [
         'Dev to confirm with the scheduler: prospects on a deleted step move to the next step on its delay (edge deleteStep hands this to schedulerService.stepDeleted), and a removed sender\'s queued follow-ups move to the remaining senders (sequenceEmailAccountRemoved). The dialog copy states both as the required outcome.',
         'Verified in edge: removing the last connected email account pauses the sequence and its subsequences (SequencePauseReason.EmailAccountRemoved). The "Only 1" scenario shows it; the header switch turns off after removal.',
         'Today an account that has sent nothing is removed on the X click with no dialog. Proposed: every removal goes through the dialog; the X becomes a trash icon (spec B: a remove action never uses an X).',
-        'Today\'s typed "delete" stays (production), under the sentences; "Yes" becomes "Delete". Focus opens on the typed field; the red primary stays locked until it matches. Removing an email account does not type: it is red and says it cannot be undone, and focus opens on Cancel.',
+        'Today\'s typed "delete" stays (product decision 23 Oct 2026), now inside the impact dialog under the breakdown; "Yes" becomes "Delete step 2". Initial focus goes to the typed field; the red primary stays disabled until it matches.',
         'No undo toast. Success toasts name what changed. Failure keeps the dialog open with what happened and what to do.',
         'Today view does not model server failures: production closes its modal and shows the server message in an error toast.',
       ],
@@ -154,18 +154,27 @@
 
     const next = steps[i + 1];
     const n = step.onStep;
-    const nv = step.variants.length;
-    const gone = `${nv > 1 ? `Its ${nv} variants, content` : 'Its content'} and stats are deleted.`;
-    const first = !n ? `No prospects have reached step ${step.number} yet.`
-      : next ? `${fmt(n)} ${plural(n, 'prospect', 'prospects')} on step ${step.number} move on to step ${next.number} after its ${next.rel}-day delay.`
-        : `${fmt(n)} ${plural(n, 'prospect', 'prospects')} on step ${step.number} finish the sequence.`;
-    // one row so the counts still load when the dialog opens; the row renders as the two sentences (P2)
+    const empty = !step.onStep;
+    const rows = empty
+      ? [{ key: 'empty', label: '', value: 1 }]
+      : [
+        { key: 'on', label: 'Prospects on this step now', value: step.onStep },
+        { key: 'variants', label: 'Variants deleted with it', value: step.variants.length > 1 ? step.variants.length : 0 },
+      ];
+    const sentence = (r) => {
+      if (r.key === 'empty') return 'No prospects have reached this step yet.';
+      if (r.key === 'on') return `${fmt(r.value)} ${plural(r.value, 'prospect is', 'prospects are')} on this step now.`;
+      return `Its ${r.value} variants are deleted with it.`;
+    };
+    const where = !n ? ''
+      : next ? `Prospects on it move on to step ${next.number} (${stepKind(next)}) after its ${next.rel}-day delay. `
+        : 'Prospects on it finish the sequence. ';
     return nxImpactDialog(dlgCommon({
-      title: 'Delete step', tone: 'danger', icon: 'trash',
-      rows: [{ key: 'all', label: '', value: 1 }],
-      sentence: () => `${first} ${gone}`,
-      primaryLabel: 'Delete', typeToConfirm: 'delete',
-      failMessage: { title: `We couldn't delete step ${step.number}. Refresh the page to see the latest steps, then try again.`, body: '' },
+      title: `Delete step ${step.number} (${stepName(step)})?`, tone: 'danger',
+      rows, sentence,
+      consequence: `${where}The step's content and stats are deleted. This can't be undone.`,
+      primaryLabel: `Delete step ${step.number}`, typeToConfirm: 'delete',
+      failMessage: { title: `We couldn't delete step ${step.number} because this sequence's steps were changed in another tab.`, body: 'Refresh the page to see the latest steps, then try again.' },
       onConfirm: () => { const num = step.number; commit(); nxToast({ message: `Deleted step ${num} from ${QSEQ}` }); },
     }));
   }
@@ -189,18 +198,20 @@
     }
 
     const acc = `${others} email ${plural(others, 'account', 'accounts')}`;
-    const track = a.emailed ? ' Replies and bounces to emails it already sent may stop being tracked.' : '';
-    const moved = [a.due ? `${fmt(a.due)} next ${plural(a.due, 'email', 'emails')}` : '', a.followups ? `${fmt(a.followups)} ${plural(a.followups, 'follow-up', 'follow-ups')}` : ''].filter(Boolean).join(' and ');
-    const first = others
-      ? (moved ? `${esc(a.email)} stops sending. Its ${moved} move to your other ${acc}.` : `${esc(a.email)} stops sending. It has no emails queued in this sequence.`)
-      : `This is the only email account, so the sequence pauses${a.due ? ` and ${fmt(a.due)} ${plural(a.due, 'prospect waits', 'prospects wait')}` : ''} until you add another.`;
-    // one row so the counts still load when the dialog opens; it renders as the sentences (P2). Red because it cannot be undone; no typing.
+    const consequence = others
+      ? `${a.followups ? '' : `Their next emails come from your other ${acc}. `}${a.emailed ? 'Replies and bounces to emails it already sent may stop being tracked. ' : ''}This can't be undone.` // the follow-up row already says where they go
+      : `This is the sequence's only email account, so the sequence pauses until you add another.${a.emailed ? ' Replies and bounces to emails it already sent may stop being tracked.' : ''} This can't be undone.`;
     return nxImpactDialog(dlgCommon({
-      title: 'Remove email account', tone: 'danger', icon: 'trash',
-      rows: [{ key: 'all', label: '', value: 1 }],
-      sentence: () => `${first}${track}`,
-      primaryLabel: 'Remove',
-      failMessage: { title: `We couldn't remove ${esc(a.email)}. Refresh the page, then try again.`, body: '' },
+      title: `Remove ${esc(a.email)} from ${QSEQ}?`, tone: 'danger',
+      rows: [
+        { key: 'due', label: 'Prospects whose next email was due from it', value: a.due },
+        { key: 'fu', label: others ? `Follow-up emails that move to your other ${acc}` : 'Follow-up emails that stop', value: a.followups },
+        { key: 'emailed', label: 'Prospects it already emailed', value: a.emailed },
+      ],
+      sentence: (r) => (r.key === 'due' ? `${fmt(r.value)} ${plural(r.value, 'prospect had its', 'prospects had their')} next email due from it.` : `${fmt(r.value)} ${r.label.toLowerCase()}.`),
+      consequence,
+      primaryLabel: 'Remove email account',
+      failMessage: { title: `We couldn't remove ${esc(a.email)} because this sequence's settings were changed in another tab.`, body: 'Refresh the page, then try again.' },
       onConfirm: () => {
         commit();
         nxToast({ message: others ? `Removed ${esc(a.email)} from ${QSEQ}` : `Removed ${esc(a.email)}. ${QSEQ} is paused` });
